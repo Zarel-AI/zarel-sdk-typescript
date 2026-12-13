@@ -13,6 +13,10 @@ export interface TraceReplayStage {
     readonly original: { verdict: string; reason?: string };
     readonly replayed: { verdict: string; reason?: string };
     readonly match: boolean;
+    /** `rule_unchanged`: nothing was re-evaluated. `judged`: the rule was evaluated. `not_judged`: it could not be. */
+    readonly basis: 'rule_unchanged' | 'judged' | 'not_judged';
+    /** The rule that refuses an action here that was not refused then. */
+    readonly refuses?: string;
     readonly cause?: string;
 }
 
@@ -24,6 +28,8 @@ export interface TraceReplayResponse {
     readonly stages: ReadonlyArray<TraceReplayStage>;
     readonly deterministic_match: boolean;
     readonly stages_diverged: ReadonlyArray<string>;
+    /** The stages that could not be judged. A stage here is not a match, and `replayed` says why. */
+    readonly stages_unknown: ReadonlyArray<string>;
     readonly against_current_spec: boolean;
 }
 

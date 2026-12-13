@@ -16,7 +16,7 @@
  */
 export type TraceDurationBasis = 'anchor_evidence' | 'all_evidence';
 
-export type TraceOutcome = 'executed' | 'refused' | 'awaiting_human_decision' | 'failed';
+export type TraceOutcome = 'executed' | 'refused' | 'awaiting_human_decision' | 'failed' | 'unknown';
 
 export type TraceStage =
     | 'topic_gate'

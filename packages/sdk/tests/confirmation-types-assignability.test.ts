@@ -9,8 +9,9 @@
 // alone would let the spec grow a field the SDK silently drops (or the SDK invent
 // one the server never sends).
 import type { components } from '../src/generated/runtime';
-import type { ConfirmationChallenge, ConfirmationGuard } from '../src/types/confirmation';
-import { parseConfirmationChallenge } from '../src/_internal/confirmation';
+import type { ConfirmationChallenge, ConfirmationGuard, PendingPersonDecision } from '../src/types/confirmation';
+import type { RuleRefusal } from '../src/types/rule-refusal';
+import { parseConfirmationChallenge, parsePendingPersonDecision } from '../src/_internal/confirmation';
 
 type GenChallenge = NonNullable<
     NonNullable<
@@ -31,6 +32,32 @@ const _token: Extends<ConfirmationChallenge['token'], NonNullable<GenChallenge['
 const _expiresAt: Extends<ConfirmationChallenge['expires_at'], GenChallenge['expires_at']> = true;
 void _guardFwd; void _guardBack; void _guardsFwd; void _token; void _expiresAt;
 
+// The pending decision a key is answered with, mutually assignable with the wire shape.
+type GenPending = NonNullable<
+    NonNullable<
+        components['responses']['ConfirmationRequired']['content']['application/json']['error']
+    >['pending_decision']
+>;
+// Field by field, as the challenge's: the SDK's `guards` is readonly, the generated one is not.
+type Same<A, B> = Extends<A, B> extends true ? Extends<B, A> : false;
+const _pendingKeys: Same<keyof PendingPersonDecision, keyof GenPending> = true;
+const _pendingId: Same<PendingPersonDecision['id'], GenPending['id']> = true;
+const _pendingPrompt: Same<PendingPersonDecision['prompt'], GenPending['prompt']> = true;
+const _pendingGuards: Extends<PendingPersonDecision['guards'], readonly GenPending['guards'][number][]> = true;
+const _pendingGuard: Same<PendingPersonDecision['guards'][number], GenPending['guards'][number]> = true;
+const _pendingExpiry: Same<PendingPersonDecision['expires_at'], GenPending['expires_at']> = true;
+void _pendingKeys; void _pendingId; void _pendingPrompt; void _pendingGuards; void _pendingGuard; void _pendingExpiry;
+
+// The rule that refused a write, from a `422 validation_violation`, mutually assignable with the wire shape.
+type GenViolation = NonNullable<
+    NonNullable<
+        components['schemas']['ErrorResponse']['error']
+    >['violation']
+>;
+const _violationFwd: Extends<RuleRefusal, GenViolation> = true;
+const _violationBack: Extends<GenViolation, RuleRefusal> = true;
+void _violationFwd; void _violationBack;
+
 describe('confirmation types are codegen-derived', () => {
     it('a parsed challenge is assignable to the generated wire shape', () => {
         const wire: GenChallenge = {
@@ -47,5 +74,17 @@ describe('confirmation types are codegen-derived', () => {
             expires_at: parsed!.expires_at,
         };
         expect(roundTrip).toEqual(wire);
+    });
+
+    it('a pending decision parses off the wire shape, and an incomplete one does not', () => {
+        const wire: GenPending = {
+            id: '0b7e1c1e-6c55-4a4e-9a3e-2b0f6c1d9e10',
+            prompt: 'Delete this environment?',
+            guards: [{ name: 'confirm_environment_deletion', prompt: 'Delete this environment?' }],
+            expires_at: '2026-11-05T19:20:00.000Z',
+        };
+        expect(parsePendingPersonDecision(wire)).toEqual(wire);
+        expect(parsePendingPersonDecision({ ...wire, id: '' })).toBeUndefined();
+        expect(parsePendingPersonDecision({ ...wire, guards: [] })).toBeUndefined();
     });
 });

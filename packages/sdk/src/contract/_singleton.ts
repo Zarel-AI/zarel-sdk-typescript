@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
 // Shared accessor for contract-API sections that are a single document
-// (the process-model document, the contract roots that carry one, events/delivery).
+// (the contract roots that carry one).
 // Each is one JSON document with get/put/patch.
 
 import type { FetchClient } from '../_internal/fetch-client';
@@ -22,16 +22,15 @@ export interface SingletonOperationIds {
  * `Doc` / `Write` default to `JsonObject`, which says nothing, in both directions. A section
  * that has a published schema names it here instead.
  *
- * `/contract/llm` and `/contract/process-model` are typed on the write: each takes the section
+ * `/contract/llm` is typed on the write: it takes the section
  * MINUS a child that has its own endpoints, a type derived from the section's own schema.
- * `/contract/events/delivery` is the one still on the default.
  *
- * THE READS ARE STILL `JsonObject` ON THOSE TWO, which is not an oversight: `getLlm` and
- * `getProcessModel` publish a bare `OkEnvelope`, so there is no read shape to point at, and a
+ * THE READS ARE STILL `JsonObject` ON THAT ONE, which is not an oversight: `getLlm`
+ * publishes a bare `OkEnvelope`, so there is no read shape to point at, and a
  * `Write` type doubling as a `Doc` would claim a response body nothing binds.
  *
- * `Doc` and `Write` are SEPARATE parameters because a read and a write are not the same
- * shape: `/contract/treatment` answers a `vocabulary` its own PUT refuses.
+ * `Doc` and `Write` are SEPARATE parameters because a read and a write need not be the same
+ * shape: a read may carry server-owned keys its own PUT refuses.
  *
  * `Patch` IS A THIRD, and it defaults to `Write` for sections with no separate patch body. A
  * replace and an RFC 7396 merge patch are not the same body either: the patch requires nothing

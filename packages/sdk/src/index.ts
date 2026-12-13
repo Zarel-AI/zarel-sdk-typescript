@@ -1,17 +1,35 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
 // ── Main client ─────────────────────────────────────────────────────────
-export { Zarel } from './client';
+export { Zarel, runtimeBaseUrlOf } from './client';
+// A tenant's name is the first label of its hosts: the one derivation, shared with the services.
+export { TENANT_NAME_FORM, tenantNameOrNull, adminHostOf, identityHostOf, runtimeHostOf, tenantHostBesidePlatform } from './tenant-host';
+// Where a tenant's planes are, from an installation's base domain: free of the environment (a client states the installation).
+export {
+    getBaseDomain, getApiPathPrefix, buildSubdomainOrigin, buildTenantSubdomainOrigin, buildRuntimeApiBaseUrl,
+    buildTenantAdminOrigin, buildContractApiBaseUrl, buildTenantIdentityOrigin, buildSubdomainOriginPattern,
+} from './tenant-address';
+export type { TenantAddressing } from './tenant-address';
 export type { ZarelOptions } from './client';
 
 // ── Plane namespaces (for advanced consumer typing) ─────────────────────
 export { RuntimeNamespace } from './runtime';
 export { ContractNamespace } from './contract';
 export { ContractAgentRoots } from './contract/roots';
+export { PlatformNamespace, type PlatformApi } from './platform';
+export * from './platform/types';
+export { SPEC_REPLACEABLE_ROOTS } from './types/contracts';
+
+// ── The tenant's identity provider: the OpenID Connect client every browser, CLI and script uses ──
+export * from './identity';
 
 // ── Errors ──────────────────────────────────────────────────────────────
-export { ZarelError, ZarelAPIError, ZarelAuthError, ZarelTimeoutError } from './errors';
+export { ZarelError, ZarelAPIError, ZarelAuthError, ZarelTimeoutError, thrownTextOf } from './errors';
 export type { ZarelAuthErrorCode } from './errors';
+
+// ── Environments: waiting for an accepted environment to be usable ──
+export { waitUntilActive, ZarelEnvironmentFailedError } from './environments/wait-until-active';
+export type { EnvironmentState, EnvironmentStatus, WaitUntilActiveOptions } from './environments/wait-until-active';
 
 // ── Locale ──────────────────────────────────────────────────────────────
 export type { LocaleOptions, SdkLocale } from './types/locale';
@@ -23,18 +41,51 @@ export type {
     ConversationTurn,
     InteractionContext,
     ConversationDebugInfo,
+    ConversationTurnReplay,
+    ConversationTurnAccepted,
+    ConversationPendingApproval,
+    ConversationPendingConfirmation,
+    ConversationConnectionRequired,
+    ConfirmationDecisionRequest,
 } from './types/conversation';
+export { isTurnAccepted, isTurnReplay } from './types/conversation';
+export type { ConversationAsked, ConversationSettled, ConversationSettledAnswer, SettleOptions } from './resources/conversation';
 // Channel-ops DTOs + resource.
 export { ChannelsResource } from './resources/channels';
+export {
+    PaymentDirectivesResource,
+    PaymentEventsResource,
+    RuntimePayments,
+    type NormalizedPaymentEvent,
+    type PaymentEventAdmission,
+    type PaymentClaimableDirective,
+    type PaymentDirectiveClaim,
+    type PaymentDirectiveHeld,
+    type PaymentDirectiveProviderStatus,
+    type PaymentDirectiveReport,
+    type PaymentDirectiveStatus,
+    type PaymentDirectiveStep,
+    type PaymentDirectiveStreamEvent,
+    type PaymentServiceOfCredential,
+} from './resources/payments';
+export type { RoleAssignmentPending } from './resources/role-assignments';
+export type { ChannelClaimableDirective, ChannelDirectiveRecord, ChannelDirectiveStatus } from './resources/channels';
 export type {
     MintPartyTokenRequest,
     PartyToken,
     ChannelDirectiveContent,
     ChannelSendResult,
+    ChannelProviderStatus,
     ChannelDirectiveStreamEvent,
+    ChannelDirectiveTemplate,
+    ChannelTemplateApproval,
+    ChannelTemplateLocaleSource,
+    ChannelTemplateLocaleState,
+    ChannelTemplateState,
 } from './types/channels';
 
 export type {
+    ActionDispatchOptions,
     ActionDispatchParams,
     ActionDispatchSuccessResponse,
 } from './types/actions';
@@ -44,7 +95,11 @@ export type {
     ConfirmationGuard,
     ConfirmationChallenge,
     ConfirmationRetryOptions,
+    PendingPersonDecision,
 } from './types/confirmation';
+
+// The rule that refused a write (`ZarelAPIError.violation`).
+export type { RuleRefusal } from './types/rule-refusal';
 
 export type {
     ToolCatalogResponse,
@@ -55,11 +110,11 @@ export type {
     UserVisibleEntityTool,
     UserVisibleAction,
     UserVisibleTransitionTool,
-    TransitionEdge,
+    Transition,
+    ActorTransition,
     UserVisibleActionTool,
     UserVisibleRole,
     UserVisibleFlow,
-    UserVisibleSkill,
     ContractSectionName,
     FieldToolDefinition,
     McpToolDefinition,
@@ -75,7 +130,6 @@ export type {
     WorkflowReplayEventResult,
     WorkflowStateMachineConfig,
     WorkflowTransitionConfig,
-    WorkflowTransitionRule,
 } from './types/workflows';
 
 export type {
@@ -86,16 +140,37 @@ export type {
     StateMachineEvent,
     StateMachineEventListResponse,
     StateMachineEventResponse,
-    TransitionRequestStatus,
-    TransitionRequestListParams,
-    TransitionRequestItem,
-    TransitionRequestListResponse,
-    TransitionRequestResponse,
-    TransitionRequestCreateBody,
-    TransitionRequestPatchBody,
-    TransitionRequestResolveInput,
-    TransitionRequestPatchResponse,
 } from './types/state-machine';
+
+export type {
+    ApprovalRequestStatus,
+    ApprovalRequestListParams,
+    ApprovalRequestItem,
+    ApprovalRequestListResponse,
+    ApprovalRequestResponse,
+    ApprovalRequestCreateBody,
+    ApprovalRequestPatchBody,
+    ApprovalRequestResolveInput,
+    ApprovalRequestPatchResponse,
+} from './types/approval-requests';
+export type { ApprovalNotice, ApprovalNoticeList, ApprovalNoticeSeen } from './types/approval-notices';
+export type { DirectChallenge, DirectChallengeDecision, DirectChallengeDecisionRequest, DirectChallengeList } from './types/confirmations';
+
+export type {
+    PublicationStatus,
+    SectionApprovalMode,
+    Publication,
+    PublicationProposed,
+    PublicationDiff,
+    PublicationPreview,
+    PublicationPlan,
+    PublicationChange,
+    PublicationListParams,
+    PublicationApproveRequest,
+    PublicationApproveResult,
+    PublicationRejectRequest,
+    PublicationDecisionRequest,
+} from './types/publications';
 
 export type {
     FlowInstance,
@@ -116,7 +191,12 @@ export type {
     RefLabel,
     RecordListParams,
     RecordListResponse,
+    AvailabilityParams,
+    AvailabilityResponse,
+    AvailabilitySlot,
     RecordResponse,
+    RecordRewriteOptions,
+    VersionedRecord,
     FilterOp,
     FilterExpr,
     FilterValue,
@@ -147,6 +227,9 @@ export type {
 // restating the union.
 export type { ContractFieldTypeName } from './generated';
 
+// A tenant's API keys as `client.contract.apiKeys` answers them (ADR-0151 D3).
+export type { ApiKeyPayload, ApiKeyCreatePayload, CreatedApiKeyPayload } from './generated';
+
 export type {
     ContractFlow,
     ContractFlowInput,
@@ -161,8 +244,8 @@ export type {
     ContractDeletedAck,
 } from './types/flows-contract';
 
-export type { AuthorizationGrant, AuthorizationGrantCreate, AuthorizationQualifiers, AuthorizationStatement, RoleAuthorization } from './resources/authorization';
-export { grantQualifiers } from './resources/authorization';
+export type { AuthorizationGrant, AuthorizationGrantCreate, AuthorizationQualifiers, AuthorizationStatement, GrantEdit, RemovedGrantActions, RoleAuthorization, AuthorizationOfRoles } from './resources/authorization';
+export { GRANT_EDIT_ATTEMPTS, grantQualifiers } from './resources/authorization';
 export type { OwnerCeilingEnvelope, EnvelopeGrant, EnvelopeGrantKind } from './resources/authorization-ceiling';
 export type { RoleRecord, RoleCreateInput, RoleUpdatePatch } from './resources/roles';
 
@@ -190,9 +273,10 @@ export type {
 
 export type {
     RoleAssignRequest,
-    EventRecord,
-    EventListResponse,
+    EventDelivery,
+    EventDeliveryListResponse,
     EventSubscriptionInput,
+    EventSubscriptionPatch,
     EventSubscription,
     EventSubscriptionResponse,
     EventSubscriptionListResponse,
@@ -202,12 +286,6 @@ export type {
 
 export type {
     HealthResponse,
-    MetricsResponse,
-    ApiKeyCreateRequest,
-    ApiKeyCreateResponse,
-    ApiKeyListItem,
-    ApiKeyListResponse,
-    ApiKeyDeleteResponse,
 } from './types/system';
 
 export type {
@@ -215,16 +293,15 @@ export type {
     BulkImportItem,
     BulkImportRequest,
     BulkImportItemResult,
-    BulkImportResponse,
     SnapshotImportFile,
     SnapshotImportRequest,
-    SnapshotImportResponse,
 } from './types/imports';
 
 export type {
     ConversationSessionStatus,
     ConversationSessionSummary,
     ConversationTurnRecord,
+    ConversationTurnAnswer,
     ConversationActionRecord,
     ConversationSessionDetail,
     ConversationSessionListParams,
@@ -259,7 +336,14 @@ export type {
 // privacy-preserving ROW-TABLES; these name the event HASH-CHAINS. The two share
 // a URL prefix and nothing else. Exporting these lets a consumer that offers the
 // evidence download spell its argument instead of re-declaring the union locally.
-export type { AuditLogName, AuditEvidenceRange } from './resources/audit';
+export type { AuditLogName, AuditEvidenceRange, AuditCheckpointsParams, PublishedCheckpoints, AuditCoverage } from './resources/audit';
+export type { AnonymousSession } from './resources/session';
+export type { RegistrationStatus } from './resources/registration';
+export { AUDIT_LOG_NAMES, isAuditLogName } from './resources/audit';
+export type { SubjectErased } from './resources/subjects';
+export type { WriteJob } from './resources/write-jobs';
+export { snapshotImportRefusals } from './resources/imports';
+export type { IssuedCredentialCode } from './resources/users';
 
 export type {
     Receipt,
@@ -273,23 +357,23 @@ export type {
 } from './types/receipt';
 
 export type {
-    SpecSection,
-    ChangeKind,
-    ImpactClass,
-    ReviewerRole,
-    SpecHashes,
-    SpecChange,
-    ImpactSummary,
-    SpecDiff,
-    SpecApplyMode,
+    SpecReplaces,
+    SpecReplaceableRoot,
     SpecFiles,
     SpecPublishRequest,
+    SpecSemanticsPublishRequest,
     SpecPublishResponse,
+    SpecPublishProposedResponse,
+    SpecPublishReplay,
+    SpecPublishProposedReplay,
     StrippedGrant,
     SpecDiffRequest,
-    SpecApplyGating,
     SpecApplyRequest,
     SpecApplyResponse,
+    SpecApplyUnchangedResponse,
+    SpecApplyProposedResponse,
+    SpecApplyReplay,
+    SpecApplyProposedReplay,
     SpecSnapshotV1Response,
     SpecDryRunStatus,
     SpecDryRunOutcome,

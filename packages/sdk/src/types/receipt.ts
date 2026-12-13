@@ -14,7 +14,7 @@
 export type ReceiptSignal = 'refusal' | 'binding_violation' | 'validation_violation';
 
 export interface ReceiptProof {
-    readonly input_sha256?: string;
+    readonly input_digest?: string;
     readonly input_masked?: string;
     readonly contract_version?: number;
 }

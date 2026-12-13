@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
-// Types for the four flat contract collections — `capabilities`, `schemas`, `constraints`
-// and `process-model/phases`.
+// Types for the four flat contract collections — `capabilities`, `schemas`, and `constraints`.
 //
 // EVERY SHAPE HERE IS DERIVED from the contract API's OpenAPI document (through
 // `generated/contract.ts`), so there is one description of the
-// `/contract/{capabilities,schemas,constraints,process-model/phases}*` wire, not several.
+// `/contract/{capabilities,schemas,constraints}*` wire, not several.
 // Do not hand-write these types or add a `[key: string]: unknown` index signature: it admits
 // every property, so no field could be missing and no field could be wrong.
 //
@@ -25,11 +24,6 @@ import type {
     ConstraintCreatePayload,
     ConstraintPayload,
     ConstraintWritePayload,
-    PhaseActionScopePayload,
-    PhaseCreatePayload,
-    PhaseEntryConditionPayload,
-    PhasePayload,
-    PhaseWritePayload,
     SchemaCreatePayload,
     SchemaPayload,
     SchemaWritePayload,
@@ -41,7 +35,7 @@ export type CapabilityRecord = CapabilityPayload;
 /**
  * The POST body: a union with one branch per capability kind, selected by `type`. Each branch
  * requires what the server's capability validation requires for that kind —
- * `entity_action` needs `action_ref` + `entity`, every other kind a `config` in its own shape.
+ * every kind needs a `config` in its own shape.
  * The route still judges the body, and a declaration outside the union is a 400, because a
  * capability nothing matches would be stored and silently ignored.
  */
@@ -79,20 +73,3 @@ export type ConstraintCreate = ConstraintCreatePayload;
  */
 export type ConstraintWrite = ConstraintWritePayload;
 
-/** One `entry_conditions[]` member. */
-export type PhaseEntryCondition = PhaseEntryConditionPayload;
-
-/**
- * What a phase permits. Published as its own named schema in the contract API's OpenAPI
- * document.
- */
-export type PhaseActionScope = PhaseActionScopePayload;
-
-/** One live process-model phase. No `label`, no `description`, no `is_active`. */
-export type PhaseRecord = PhasePayload;
-
-/** The POST body. `position` is REQUIRED — a default would give every phase the same position. */
-export type PhaseCreate = PhaseCreatePayload;
-
-/** The PUT/PATCH body. Both verbs MERGE; `position` cannot be cleared. */
-export type PhaseWrite = PhaseWritePayload;

@@ -1,10 +1,11 @@
 # zarel-sdk-typescript
 
-The TypeScript SDK for the [Zarel](https://zarel.ai) API.
+The TypeScript SDK for [Zarel](https://zarel.ai), a platform for building AI agents that can only do what your rules allow:
+the rules live in a contract your team writes, and code, not AI, checks every action against it before it runs.
 
 | package | what it is |
 |---|---|
-| [`@zarel-ai/sdk`](packages/sdk) | One `Zarel` client with two namespaces: `client.runtime.*` (records, tools, conversation, flows, traces, …) and `client.contract.*` (the contract: entities, roles, authorization, …). Zero runtime dependencies: native `fetch`, Node 18+ and browsers. |
+| [`@zarel-ai/sdk`](packages/sdk) | One `Zarel` client with two namespaces: `client.runtime.*` (records, tools, conversation, flows, traces, …) and `client.contract.*` (the contract: entities, roles, authorization, …). Zero runtime dependencies: native `fetch`, Node 22.12+ and browsers. |
 
 The package's README shows how to use it.
 

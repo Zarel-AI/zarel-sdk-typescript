@@ -8,7 +8,10 @@
 //
 // What the types hold:
 //   - `label` is REFUSED by both `put` and `patch` — it is not stored by this route — so
-//     it is unspellable on the write type.
+//     it is unspellable on either write type.
+//   - `patch` takes its own body, where `domain: null` is the RFC 7396 removal. The server refuses
+//     a patch naming neither `domain` nor `spec_version` with 400; the type cannot say so, because
+//     the published rule (an `anyOf` of `required` lists) renders as all-optional.
 //   - The read always carries `name`, `label` and `domain`, and `semantic_version` when set.
 
 import type { FetchClient } from '../_internal/fetch-client';
@@ -17,9 +20,10 @@ import type { LocaleOptions } from '../types/locale';
 import type {
     ContractTenantMetadata,
     ContractTenantMetadataWrite,
+    ContractTenantMetadataPatch,
 } from '../types/treatment-contract';
 
-export type { ContractTenantMetadata, ContractTenantMetadataWrite };
+export type { ContractTenantMetadata, ContractTenantMetadataWrite, ContractTenantMetadataPatch };
 
 export class MetadataResource {
     constructor(private readonly client: FetchClient) {}
@@ -32,7 +36,7 @@ export class MetadataResource {
         return await this.client.put<ContractTenantMetadata>('/contract/metadata', input, { operationId: 'putTenantMetadata' });
     }
 
-    async patch(patch: ContractTenantMetadataWrite): Promise<ContractTenantMetadata> {
+    async patch(patch: ContractTenantMetadataPatch): Promise<ContractTenantMetadata> {
         return await this.client.patch<ContractTenantMetadata>('/contract/metadata', patch, { operationId: 'patchTenantMetadata' });
     }
 }

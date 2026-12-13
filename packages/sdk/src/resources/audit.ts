@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
 import type { FetchClient } from '../_internal/fetch-client';
+import type { components, paths } from '../generated/runtime';
 import { PagePromise, cursorBased, type PageParams } from '../_internal/pagination';
 import type {
     AuditRowLogName,
@@ -11,8 +12,19 @@ import type {
     AuditListResponse,
 } from '../types/audit';
 
-/** The event logs that carry an audit hash-chain. */
-export type AuditLogName = 'state_machine' | 'flows';
+/** The event logs whose audit hash-chain an evidence bundle exports: the published path enum. */
+export type AuditLogName = paths['/runtime/audit/{log}/evidence']['parameters']['path']['log'];
+
+/**
+ * Every audit hash-chain, as a value. Held to the published enum in both directions: a member the
+ * document does not publish fails `satisfies`, and one it publishes and this list lacks fails the
+ * totality assertion in `tests/audit-log-names-assignability.test.ts`.
+ */
+export const AUDIT_LOG_NAMES = ['state_machine', 'flows', 'channels', 'confirmations', 'approval_requests', 'budgets', 'decisions', 'publications', 'payments'] as const satisfies readonly AuditLogName[];
+
+export function isAuditLogName(value: string): value is AuditLogName {
+    return (AUDIT_LOG_NAMES as ReadonlyArray<string>).includes(value);
+}
 
 type AnyAuditRow = BindingViolationAuditRow | TopicRefusalAuditRow;
 type AnyAuditListParams = BindingViolationAuditListParams & TopicRefusalAuditListParams;
@@ -25,6 +37,20 @@ type AnyAuditListParams = BindingViolationAuditListParams & TopicRefusalAuditLis
 export interface AuditEvidenceRange {
     readonly from?: number;
     readonly to?: number;
+}
+
+/** One page of a chain's signed checkpoints and their anchors — never an event. */
+export type PublishedCheckpoints = components['schemas']['PublishedCheckpoints'];
+
+/** How much of what the tenant's mirrored tables recorded in a window a hash chain attests. */
+export type AuditCoverage = components['schemas']['AuditCoverage'];
+
+/** A seq range, a page size and the cursor of the previous page. */
+export interface AuditCheckpointsParams {
+    readonly from?: number;
+    readonly to?: number;
+    readonly limit?: number;
+    readonly cursor?: string;
 }
 
 /**
@@ -101,6 +127,42 @@ export class AuditResource {
                 ...(params?.limit !== undefined ? { limit: params.limit } : {}),
                 ...(params?.cursor !== undefined ? { cursor: params.cursor } : {}),
             },
+        );
+    }
+
+    /**
+     * One page of a chain's signed checkpoints, oldest first, each with what anchors it:
+     *
+     *   client.runtime.audit.checkpoints('state_machine')              → GET /runtime/audit/state_machine/checkpoints
+     *   client.runtime.audit.checkpoints(log, { cursor: page.next_cursor }) → the next page
+     *
+     * Gated by `read_checkpoints`, which a contract may grant to `public` — so a reader with no
+     * account calls it with the tenant's anonymous session token (`GET /auth/anonymous`). It
+     * answers no event: pin these heads, and check an evidence bundle against them later with
+     * `zarel verify --checkpoints`.
+     */
+    public async checkpoints(log: AuditLogName, params?: AuditCheckpointsParams): Promise<PublishedCheckpoints> {
+        return await this.client.get<PublishedCheckpoints>(
+            `/runtime/audit/${encodeURIComponent(log)}/checkpoints`,
+            { from: params?.from, to: params?.to, limit: params?.limit, cursor: params?.cursor },
+            { operationId: 'listAuditCheckpoints' },
+        );
+    }
+
+    /**
+     * The coverage ratio over `[from, to)` — at most 31 days:
+     *
+     *   client.runtime.audit.coverage({ from: '2026-09-01T00:00:00Z', to: '2026-10-01T00:00:00Z' })
+     *
+     * Per mirrored table: the writes it recorded, how many a chain event of the SAME transaction
+     * attests, and which chains are meant to attest it (or why it is unchained). Gated by
+     * `read_coverage`, which a contract may grant to `public`.
+     */
+    public async coverage(window: { readonly from: string; readonly to: string }): Promise<AuditCoverage> {
+        return await this.client.get<AuditCoverage>(
+            '/runtime/audit/coverage',
+            { from: window.from, to: window.to },
+            { operationId: 'getAuditCoverage' },
         );
     }
 

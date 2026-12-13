@@ -30,7 +30,7 @@ describe('conversation.turn_created types are codegen-derived', () => {
             entity: 'conversation/turns',
             record_id: 's1#1',
             timestamp: '2026-06-18T00:00:00.000Z',
-            payload: { session_key: 's1', turn_number: 1, role: 'assistant' },
+            payload: { session_key: 's1', turn_number: 1, role: 'assistant', state: 'answered' },
         };
         expect(isConversationTurnCreatedData(raw)).toBe(true);
         if (isConversationTurnCreatedData(raw)) {
@@ -39,5 +39,14 @@ describe('conversation.turn_created types are codegen-derived', () => {
             const asGenerated: GenData = raw;
             expect(asGenerated.payload.turn_number).toBe(1);
         }
+    });
+
+    it('a frame says how its turn settled, and one that does not is dropped', () => {
+        const frame = (payload: Record<string, unknown>): unknown => ({
+            entity: 'conversation/turns', record_id: 's1#2', timestamp: '2026-11-13T00:00:00.000Z', payload,
+        });
+        expect(isConversationTurnCreatedData(frame({ session_key: 's1', turn_number: 2, role: 'assistant', state: 'failed' }))).toBe(true);
+        expect(isConversationTurnCreatedData(frame({ session_key: 's1', turn_number: 2, role: 'assistant' }))).toBe(false);
+        expect(isConversationTurnCreatedData(frame({ session_key: 's1', turn_number: 2, role: 'assistant', state: 'pending' }))).toBe(false);
     });
 });

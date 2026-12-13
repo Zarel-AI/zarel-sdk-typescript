@@ -22,8 +22,8 @@ function mockFetch(status: number, body: unknown, headers?: Record<string, strin
 
 // Synthetic per-plane map: one envelope (unwrap) op and one flat/bare (no-unwrap) op.
 const OPERATIONS = {
-    envOp: { unwrap: true },
-    flatOp: { unwrap: false },
+    envOp: { unwrap: true, credential: true, idempotent: false },
+    flatOp: { unwrap: false, credential: true, idempotent: false },
 } as const;
 
 function createClient(fetchFn: typeof globalThis.fetch): FetchClient {
@@ -55,6 +55,26 @@ describe('FetchClient envelope unwrap (codegen map)', () => {
             error: { type: 'validation', code: 'BAD', message: 'nope', request_id: 'r1' },
         }));
         await expect(client.get('/x', undefined, { operationId: 'envOp' })).rejects.toBeInstanceOf(ZarelAPIError);
+    });
+
+    it('reads a {success:false} string `error` as its code, the envelope message as the reason', async () => {
+        const client = createClient(mockFetch(200, { success: false, error: 'unauthorized', message: 'denied' }));
+        const err: unknown = await client.get('/x', undefined, { operationId: 'envOp' }).catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(ZarelAPIError);
+        expect((err as ZarelAPIError).type).toBe('unknown');
+        expect((err as ZarelAPIError).code).toBe('unauthorized');
+        expect((err as ZarelAPIError).reason).toBe('denied');
+    });
+
+    it('carries a {success:false} body\'s other top-level keys as details', async () => {
+        const client = createClient(mockFetch(200, {
+            success: false,
+            error: { type: 'conflict', code: 'contract_hash_mismatch', message: 'stale' },
+            reseeded_changeset_id: 'cs-9',
+        }));
+        const err: unknown = await client.get('/x', undefined, { operationId: 'envOp' }).catch((e: unknown) => e);
+        expect((err as ZarelAPIError).code).toBe('contract_hash_mismatch');
+        expect((err as ZarelAPIError).details).toEqual({ reseeded_changeset_id: 'cs-9' });
     });
 
     it('throws ZarelError when the map says unwrap but the body is not an envelope (malformed)', async () => {

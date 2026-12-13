@@ -24,7 +24,7 @@ describe('stream helper is runtime-plane only', () => {
             status: 200,
             headers: new Headers(),
             body: new ReadableStream<Uint8Array>({
-                start(c) {
+                start(c): void {
                     c.close();
                 },
             }),

@@ -1,35 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
-export interface HealthResponse {
-    status: 'healthy';
-    timestamp: string;
-}
+import type { HealthPayload } from '../generated';
 
-export type MetricsResponse = Record<string, unknown>;
-
-export interface ApiKeyCreateRequest {
-    name: string;
-    scopes?: string[];
-}
-
-export interface ApiKeyCreateResponse {
-    id: string;
-    name: string;
-    key: string;
-    scopes?: string[];
-    created_at?: string;
-}
-
-export interface ApiKeyListItem {
-    id: string;
-    name: string;
-    key_prefix: string;
-    scopes?: string[];
-    created_at?: string;
-}
-
-export type ApiKeyListResponse = ApiKeyListItem[];
-
-export interface ApiKeyDeleteResponse {
-    success: true;
-}
+/**
+ * The runtime plane's `GET /health` — a BARE body, DERIVED from the runtime API's OpenAPI document.
+ * It was hand-written here while the document published an envelope the route never answered, so
+ * the transport refused every health read as malformed.
+ */
+export type HealthResponse = HealthPayload;

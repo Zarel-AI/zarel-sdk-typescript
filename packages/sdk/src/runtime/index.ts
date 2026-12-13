@@ -3,7 +3,7 @@
 // Runtime plane namespace.
 //
 // Resources here target `{tenant}.zarel.ai/v1` with `runtimeToken`
-// (JWT class 'tenant'). Composed from the Resource classes under
+// (JWT class 'runtime'). Composed from the Resource classes under
 // ../resources/*; the namespaces here only shape how a caller reaches
 // them, not what goes on the wire.
 //
@@ -15,20 +15,33 @@ import type { FetchClient } from '../_internal/fetch-client';
 import { ConversationResource } from '../resources/conversation';
 import { ConversationSessionsResource } from '../resources/conversation-sessions';
 import { ChannelsResource } from '../resources/channels';
+import { ChannelCredentialsResource } from '../resources/channel-credentials';
+import { RuntimePayments } from '../resources/payments';
 import { ToolsResource } from '../resources/tools';
 import { RecordsResource } from '../resources/records';
 import { StateMachineResource } from '../resources/state-machine';
+import { ApprovalRequestsResource } from '../resources/approval-requests';
+import { ApprovalNoticesResource } from '../resources/approval-notices';
+import { ConfirmationsResource } from '../resources/confirmations';
 import { RoleAssignmentsResource } from '../resources/role-assignments';
+import { SubjectsResource } from '../resources/subjects';
+import { UsersResource } from '../resources/users';
 import { RuntimeEntitiesResource } from '../resources/runtime-entities';
+import { WriteJobsResource } from '../resources/write-jobs';
 import { EventsResource } from '../resources/events';
 import { ImportsResource } from '../resources/imports';
 import { FlowsResource } from '../resources/flows';
 import { LlmServicesResource } from '../resources/llm-services';
 import { LlmCredentialsResource } from '../resources/llm-credentials';
 import { EmbeddingCredentialsResource } from '../resources/embedding-credentials';
+import { McpCredentialsResource } from '../resources/mcp-credentials';
+import { McpConnectionsResource } from '../resources/mcp-connections';
+import { IdentityUpstreamCredentialsResource } from '../resources/identity-upstream-credentials';
 import { ActionsResource } from '../resources/actions';
 import { TracesResource } from '../resources/traces';
 import { AuditResource } from '../resources/audit';
+import { SessionResource } from '../resources/session';
+import { RegistrationResource } from '../resources/registration';
 import { ReceiptsResource } from '../resources/receipts';
 import { SystemResource } from '../resources/system';
 import { AuthorizationsResource } from '../resources/authorizations';
@@ -46,6 +59,8 @@ class RuntimeConversationSessions {
     list = (...args: Parameters<ConversationResource['sessions']>): ReturnType<ConversationResource['sessions']> =>
         this._conversation.sessions(...args);
     get = (sessionKey: string, opts?: Parameters<ConversationResource['session']>[1]): ReturnType<ConversationResource['session']> => this._conversation.session(sessionKey, opts);
+    /** One stored turn of the session. */
+    turn = (...args: Parameters<ConversationResource['turn']>): ReturnType<ConversationResource['turn']> => this._conversation.turn(...args);
     create = (input: Parameters<ConversationSessionsResource['create']>[0]): ReturnType<ConversationSessionsResource['create']> => this._sessions.create(input);
     delete = (sessionKey: string): Promise<void> => this._conversation.deleteSession(sessionKey);
 }
@@ -55,11 +70,21 @@ class RuntimeConversation {
     private readonly _conversation: ConversationResource;
     constructor(client: FetchClient) {
         this._conversation = new ConversationResource(client);
+        this.send = this._conversation.send.bind(this._conversation);
+        this.ask = this._conversation.ask.bind(this._conversation);
         const sessions = new ConversationSessionsResource(client);
         this.sessions = new RuntimeConversationSessions(this._conversation, sessions);
     }
-    send = (...args: Parameters<ConversationResource['send']>): ReturnType<ConversationResource['send']> =>
-        this._conversation.send(...args);
+    /** Bound whole, because `Parameters<>` of an overloaded method reads only its last overload. */
+    readonly send: ConversationResource['send'];
+    /** Send a message and answer once its turn has settled. Bound whole, like `send`. */
+    readonly ask: ConversationResource['ask'];
+    /** Decide on the confirmation a turn left pending (`pending_confirmation.id`). */
+    confirm = (...args: Parameters<ConversationResource['confirm']>): ReturnType<ConversationResource['confirm']> =>
+        this._conversation.confirm(...args);
+    /** Wait for a turn answered `202` to settle, and answer its stored answer. */
+    settled = (...args: Parameters<ConversationResource['settled']>): ReturnType<ConversationResource['settled']> =>
+        this._conversation.settled(...args);
 }
 
 class RuntimeFlows {
@@ -107,13 +132,6 @@ class RuntimeStateMachine {
         list: StateMachineResource['listEvents'];
         get: StateMachineResource['getEvent'];
     };
-    readonly transitions: {
-        list: StateMachineResource['listTransitionRequests'];
-        listPending: StateMachineResource['listPendingTransitions'];
-        get: StateMachineResource['getTransitionRequest'];
-        create: StateMachineResource['createTransitionRequest'];
-        resolve: StateMachineResource['resolveTransitionRequest'];
-    };
     readonly replay: StateMachineResource['replay'];
     constructor(client: FetchClient) {
         const sm = new StateMachineResource(client);
@@ -125,14 +143,43 @@ class RuntimeStateMachine {
             list: sm.listEvents.bind(sm),
             get: sm.getEvent.bind(sm),
         };
-        this.transitions = {
-            list: sm.listTransitionRequests.bind(sm),
-            listPending: sm.listPendingTransitions.bind(sm),
-            get: sm.getTransitionRequest.bind(sm),
-            create: sm.createTransitionRequest.bind(sm),
-            resolve: sm.resolveTransitionRequest.bind(sm),
-        };
         this.replay = sm.replay.bind(sm);
+    }
+}
+
+class RuntimeApprovalRequests {
+    readonly list: ApprovalRequestsResource['listApprovalRequests'];
+    readonly listPending: ApprovalRequestsResource['listPendingApprovalRequests'];
+    readonly get: ApprovalRequestsResource['getApprovalRequest'];
+    readonly create: ApprovalRequestsResource['createApprovalRequest'];
+    readonly resolve: ApprovalRequestsResource['resolveApprovalRequest'];
+    constructor(client: FetchClient) {
+        const requests = new ApprovalRequestsResource(client);
+        this.list = requests.listApprovalRequests.bind(requests);
+        this.listPending = requests.listPendingApprovalRequests.bind(requests);
+        this.get = requests.getApprovalRequest.bind(requests);
+        this.create = requests.createApprovalRequest.bind(requests);
+        this.resolve = requests.resolveApprovalRequest.bind(requests);
+    }
+}
+
+class RuntimeApprovalNotices {
+    readonly list: ApprovalNoticesResource['listApprovalNotices'];
+    readonly markSeen: ApprovalNoticesResource['markApprovalNoticeSeen'];
+    constructor(client: FetchClient) {
+        const notices = new ApprovalNoticesResource(client);
+        this.list = notices.listApprovalNotices.bind(notices);
+        this.markSeen = notices.markApprovalNoticeSeen.bind(notices);
+    }
+}
+
+class RuntimeConfirmations {
+    readonly list: ConfirmationsResource['listConfirmations'];
+    readonly decide: ConfirmationsResource['decideConfirmation'];
+    constructor(client: FetchClient) {
+        const confirmations = new ConfirmationsResource(client);
+        this.list = confirmations.listConfirmations.bind(confirmations);
+        this.decide = confirmations.decideConfirmation.bind(confirmations);
     }
 }
 
@@ -140,6 +187,7 @@ class RuntimeEvents {
     readonly subscriptions: {
         list: EventsResource['listSubscriptions'];
         create: EventsResource['subscribe'];
+        update: EventsResource['updateSubscription'];
         delete: EventsResource['deleteSubscription'];
     };
     readonly deliveries: {
@@ -154,6 +202,7 @@ class RuntimeEvents {
         this.subscriptions = {
             list: e.listSubscriptions.bind(e),
             create: e.subscribe.bind(e),
+            update: e.updateSubscription.bind(e),
             delete: e.deleteSubscription.bind(e),
         };
         this.deliveries = {
@@ -187,6 +236,24 @@ class RuntimeEmbeddings {
     }
 }
 
+/** The tenant's external MCP servers: their credentials, and the caller's own connections (ADR-0152 D2). */
+class RuntimeMcpServers {
+    readonly credentials: McpCredentialsResource;
+    readonly connections: McpConnectionsResource;
+    constructor(client: FetchClient) {
+        this.credentials = new McpCredentialsResource(client);
+        this.connections = new McpConnectionsResource(client);
+    }
+}
+
+/** How the tenant's people sign in: the client secrets of the identity upstreams its contract declares. */
+class RuntimeIdentity {
+    readonly upstreamCredentials: IdentityUpstreamCredentialsResource;
+    constructor(client: FetchClient) {
+        this.upstreamCredentials = new IdentityUpstreamCredentialsResource(client);
+    }
+}
+
 class RuntimeImports {
     private readonly _imp: ImportsResource;
     constructor(client: FetchClient) {
@@ -194,6 +261,7 @@ class RuntimeImports {
     }
     snapshot = (...args: Parameters<ImportsResource['snapshot']>): ReturnType<ImportsResource['snapshot']> =>
         this._imp.snapshot(...args);
+    exportSnapshot = (): ReturnType<ImportsResource['exportSnapshot']> => this._imp.exportSnapshot();
 }
 
 // ── Top-level RuntimeNamespace ─────────────────────────────────────────
@@ -204,16 +272,32 @@ export class RuntimeNamespace {
     readonly tools: ToolsResource;
     readonly flows: RuntimeFlows;
     readonly stateMachine: RuntimeStateMachine;
+    readonly approvalRequests: RuntimeApprovalRequests;
+    /** The word owed to the person who raised a request once it ended. */
+    readonly approvalNotices: RuntimeApprovalNotices;
+    /** The writes an external agent is waiting on a person's decision for. */
+    readonly confirmations: RuntimeConfirmations;
     readonly events: RuntimeEvents;
     readonly roles: RuntimeRoles;
+    // The people the tenant knows, as identities: issuing the credential codes that set their password.
+    readonly users: UsersResource;
+    /** The data subjects the contract declares: erasing one, which destroys their key. */
+    readonly subjects: SubjectsResource;
     // Recompute rewrites records, so its verb is here; entity
     // AUTHORING stays on `contract.entities`.
     readonly entities: RuntimeEntitiesResource;
+    /** The jobs a write with no known bound is carried out as (a recompute, a bulk import): read one as it stands. */
+    readonly jobs: WriteJobsResource;
     readonly llm: RuntimeLlm;
     readonly embeddings: RuntimeEmbeddings;
+    readonly mcpServers: RuntimeMcpServers;
+    readonly identity: RuntimeIdentity;
     readonly traces: TracesResource;
     // Audit tamper-evidence bundle download (binary .tar.gz).
     readonly audit: AuditResource;
+    readonly session: SessionResource;
+    // Whether the tenant lets people register themselves (any principal, anonymous included).
+    readonly registration: RegistrationResource;
     // The caller's own governance receipts (self-scoped, no view_traces).
     readonly receipts: ReceiptsResource;
     readonly actions: ActionsResource;
@@ -221,31 +305,51 @@ export class RuntimeNamespace {
     readonly system: SystemResource;
     // Effective-authorizations introspection.
     readonly authorizations: AuthorizationsResource;
-    // Typed path for the raw MCP stream POST.
+    // Typed path for the raw MCP stream POST, carrying `mcpToken`.
     readonly mcp: McpResource;
-    // The four channel ops (channel-class credential only). The closed SDK duplex
+    // The channel ops (channel-class credential only, but for the operator's `listDirectives`). The closed SDK duplex
     // surface a channel gateway uses.
     readonly channels: ChannelsResource;
+    /** The bot token of the tenant's own bot, per declared channel (write-only; masked on read). */
+    readonly channelCredentials: ChannelCredentialsResource;
+    // The payments edge's directive steps (payments-class credential only, each for its own service).
+    readonly payments: RuntimePayments;
 
-    constructor(client: FetchClient) {
+    /**
+     * `client` is the runtime plane, with the runtime token; `mcpClient` is the MCP server on the same
+     * host, with its own token — a resource of its own, whose audience no other route accepts.
+     */
+    constructor(client: FetchClient, mcpClient: FetchClient) {
         this.records = new RecordsResource(client);
         this.conversation = new RuntimeConversation(client);
         this.tools = new ToolsResource(client);
         this.flows = new RuntimeFlows(client);
         this.stateMachine = new RuntimeStateMachine(client);
+        this.approvalRequests = new RuntimeApprovalRequests(client);
+        this.approvalNotices = new RuntimeApprovalNotices(client);
+        this.confirmations = new RuntimeConfirmations(client);
         this.events = new RuntimeEvents(client);
         this.roles = new RuntimeRoles(client);
+        this.subjects = new SubjectsResource(client);
+        this.users = new UsersResource(client);
         this.entities = new RuntimeEntitiesResource(client);
+        this.jobs = new WriteJobsResource(client);
         this.llm = new RuntimeLlm(client);
         this.embeddings = new RuntimeEmbeddings(client);
+        this.mcpServers = new RuntimeMcpServers(client);
+        this.identity = new RuntimeIdentity(client);
         this.traces = new TracesResource(client);
         this.audit = new AuditResource(client);
+        this.session = new SessionResource(client);
+        this.registration = new RegistrationResource(client);
         this.receipts = new ReceiptsResource(client);
         this.actions = new ActionsResource(client);
         this.imports = new RuntimeImports(client);
         this.system = new SystemResource(client);
         this.authorizations = new AuthorizationsResource(client);
-        this.mcp = new McpResource(client);
+        this.mcp = new McpResource(mcpClient);
         this.channels = new ChannelsResource(client);
+        this.channelCredentials = new ChannelCredentialsResource(client);
+        this.payments = new RuntimePayments(client);
     }
 }

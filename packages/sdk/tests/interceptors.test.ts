@@ -24,7 +24,7 @@ function makeClient(fetchFn: typeof globalThis.fetch, interceptors: Interceptors
     return new FetchClient({
         baseUrl: 'https://api.test.com/v1', token: 'tok',
         maxRetries, retryDelay: 5, fetch: fetchFn, interceptors,
-        operations: { testOp: { unwrap: true } },
+        operations: { testOp: { unwrap: true, credential: true, idempotent: false } },
     });
 }
 

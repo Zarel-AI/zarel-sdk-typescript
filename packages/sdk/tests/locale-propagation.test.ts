@@ -7,7 +7,7 @@
  *   - Passing `{locale: 'es'}` sends `?locale=es` as a query record.
  *   - Omitting locale sends NO `?locale=` query (server applies its
  *     own JWT → canonical fallback).
- *   - Both `entities.list` / `entities.get` and `tools.list` / `tools.mcp`
+ *   - Both `entities.list` / `entities.get` and `tools.list` / `tools.mcp.list`
  *     and `roles.list` honor the option.
  */
 
@@ -22,6 +22,7 @@ import { LlmServicesResource } from '../src/resources/llm-services';
 import { LlmCredentialsResource } from '../src/resources/llm-credentials';
 import { RoleAssignmentsResource } from '../src/resources/role-assignments';
 import { StateMachineResource } from '../src/resources/state-machine';
+import { ApprovalRequestsResource } from '../src/resources/approval-requests';
 import { SpecResource } from '../src/resources/contracts';
 import type { FetchClient } from '../src/_internal/fetch-client';
 
@@ -80,10 +81,10 @@ describe('SDK locale propagation', () => {
             expect(client.get).toHaveBeenCalledWith('/runtime/tools', { locale: 'es' }, { operationId: 'runtimeToolsList' });
         });
 
-        it('threads locale to tools.mcp', async () => {
+        it('threads locale to tools.mcp.list', async () => {
             const client = createMockClient();
             const resource = new ToolsResource(client as unknown as FetchClient);
-            await resource.mcp({ locale: 'es' });
+            await resource.mcp.list({ locale: 'es' });
             expect(client.get).toHaveBeenCalledWith('/runtime/tools/mcp/list', { locale: 'es' }, { operationId: 'runtimeToolsMcpList' });
         });
     });
@@ -259,19 +260,21 @@ describe('SDK locale propagation', () => {
             await resource.listEvents({ entity_name: 'tickets' }, { locale: 'es' });
             expect(client.get).toHaveBeenCalledWith('/runtime/state-machine/events', { entity_name: 'tickets', locale: 'es' }, { operationId: 'listStateMachineEvents' });
         });
+    });
 
-        it('listPendingTransitions forwards locale via the parent list method', async () => {
+    describe('ApprovalRequestsResource', () => {
+        it('listPendingApprovalRequests forwards locale via the parent list method', async () => {
             const client = createMockClient();
-            const resource = new StateMachineResource(client as unknown as FetchClient);
-            await resource.listPendingTransitions({ roles: ['admin'] }, { locale: 'es' });
-            expect(client.get).toHaveBeenCalledWith('/runtime/state-machine/transition-requests', { status: 'pending', roles: ['admin'], locale: 'es' }, { operationId: 'listTransitionRequests' });
+            const resource = new ApprovalRequestsResource(client as unknown as FetchClient);
+            await resource.listPendingApprovalRequests({ roles: ['admin'] }, { locale: 'es' });
+            expect(client.get).toHaveBeenCalledWith('/runtime/approval-requests', { status: 'pending', roles: ['admin'], locale: 'es' }, { operationId: 'listApprovalRequests' });
         });
     });
 
     describe('SpecResource', () => {
         it('snapshot forwards locale when supplied', async () => {
             const client = createMockClient();
-            client.get = jest.fn(() => Promise.resolve({ success: true, data: {} }));
+            client.get = jest.fn(() => Promise.resolve({ success: true, data: {}, spec_hash: '5a'.repeat(32), base: '5b'.repeat(32) }));
             const resource = new SpecResource(client as unknown as FetchClient);
             await resource.snapshot({ locale: 'es' });
             expect(client.get).toHaveBeenCalledWith('/contract/spec/snapshot', { locale: 'es' }, { operationId: 'specSnapshot' });
@@ -279,7 +282,7 @@ describe('SDK locale propagation', () => {
 
         it('snapshot omits query record when locale unset (legacy shape preserved)', async () => {
             const client = createMockClient();
-            client.get = jest.fn(() => Promise.resolve({ success: true, data: {} }));
+            client.get = jest.fn(() => Promise.resolve({ success: true, data: {}, spec_hash: '5a'.repeat(32), base: '5b'.repeat(32) }));
             const resource = new SpecResource(client as unknown as FetchClient);
             await resource.snapshot();
             expect(client.get).toHaveBeenCalledWith('/contract/spec/snapshot', undefined, { operationId: 'specSnapshot' });

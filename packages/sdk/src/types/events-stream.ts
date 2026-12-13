@@ -56,6 +56,11 @@ export interface EventStreamHandlers {
     onError?: (err: unknown) => void;
     /** Fired on each successful (re)connect. */
     onOpen?: () => void;
+    /**
+     * Fired when an open connection ends and the stream will try again: until the next `onOpen`,
+     * no event arrives, and the server replays none of them on reconnect.
+     */
+    onDrop?: () => void;
 }
 
 /** Options for `events.stream`. */
@@ -64,7 +69,7 @@ export interface EventStreamOptions {
     signal?: AbortSignal;
     /** Reconnect on transient disconnects (default: true). */
     reconnect?: boolean;
-    /** Seed `Last-Event-ID` on the initial connect (resume a known position). */
+    /** Seed `Last-Event-ID` on the initial connect. The server replays nothing: read to catch up. */
     lastEventId?: string;
 }
 
@@ -117,6 +122,7 @@ export function isConversationTurnCreatedData(data: unknown): data is Conversati
     if (typeof payload.session_key !== 'string') return false;
     if (typeof payload.turn_number !== 'number') return false;
     if (typeof payload.role !== 'string') return false;
+    if (payload.state !== 'answered' && payload.state !== 'failed') return false;
     return true;
 }
 

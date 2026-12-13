@@ -25,7 +25,7 @@ function client(fetchFn: typeof globalThis.fetch, retryDelay: number, maxRetries
     return new FetchClient({
         baseUrl: 'https://api.test.com/v1', token: 't',
         maxRetries, retryDelay, timeout: TIMEOUT, fetch: fetchFn,
-        operations: { testOp: { unwrap: false } },
+        operations: { testOp: { unwrap: false, credential: true, idempotent: false } },
     });
 }
 

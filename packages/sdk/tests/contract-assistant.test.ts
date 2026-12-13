@@ -2,7 +2,7 @@
 // Copyright 2026 Nicolas Moreno
 // client.contract.assistant.* accessors.
 //
-// Verifies the 5 accessors target the contract plane, unwrap the
+// Verifies the 6 accessors target the contract plane, unwrap the
 // {success,data} envelope, that conversationSend never touches the apply path,
 // and that the apply 409 staleness body's structured reseed fields
 // survive on the thrown ZarelAPIError.details.
@@ -45,29 +45,29 @@ describe('contract.assistant — plane + envelope', () => {
         expect(out).toEqual({ session_key: 's-1' });
     });
 
-    it('conversationSend POSTs to conversation/send and unwraps {reply, changeset_id}', async () => {
-        const f = jsonFetch(200, { success: true, data: { reply: 'ok', changeset_id: 'cs-1' } });
+    it('conversationSend POSTs to conversation/send and unwraps the kept turn of the 202', async () => {
+        const f = jsonFetch(202, { success: true, data: { session_key: 's-1', conversation_turn_seq: 1, turn_number: 2, state: 'pending' } });
         const out = await client(f).contract.assistant.conversationSend({ session_key: 's-1', message: 'hi' });
         const c = callOf(f);
         expect(c.url.pathname).toBe('/v1/contract/assistant/conversation/send');
         expect(c.body).toMatchObject({ session_key: 's-1', message: 'hi' });
-        expect(out).toEqual({ reply: 'ok', changeset_id: 'cs-1' });
+        expect(out).toEqual({ session_key: 's-1', conversation_turn_seq: 1, turn_number: 2, state: 'pending' });
     });
 
     it('getChangeset GETs the changeset path', async () => {
-        const f = jsonFetch(200, { success: true, data: { id: 'cs-1', status: 'pending', base_hash: 'v3', draft_yaml: 'x', diff: null } });
+        const f = jsonFetch(200, { success: true, data: { id: 'cs-1', status: 'pending', base: 'v3', draft_yaml: 'x', diff: null, preview_error: null } });
         await client(f).contract.assistant.getChangeset('cs-1');
         const c = callOf(f);
         expect(c.method).toBe('GET');
         expect(c.url.pathname).toBe('/v1/contract/assistant/changesets/cs-1');
     });
 
-    it('applyChangeset POSTs base_hash to the apply path', async () => {
+    it('applyChangeset POSTs base to the apply path', async () => {
         const f = jsonFetch(200, { success: true, data: { applied: true, applied_version: 4, diff: null, stripped_grants: [] } });
-        const out = await client(f).contract.assistant.applyChangeset('cs-1', { base_hash: 'v3' });
+        const out = await client(f).contract.assistant.applyChangeset('cs-1', { base: 'v3' });
         const c = callOf(f);
         expect(c.url.pathname).toBe('/v1/contract/assistant/changesets/cs-1/apply');
-        expect(c.body).toMatchObject({ base_hash: 'v3' });
+        expect(c.body).toMatchObject({ base: 'v3' });
         expect(out).toMatchObject({ applied_version: 4 });
     });
 
@@ -75,6 +75,32 @@ describe('contract.assistant — plane + envelope', () => {
         const f = jsonFetch(200, { success: true, data: { discarded: true } });
         await client(f).contract.assistant.discardChangeset('cs-1');
         expect(callOf(f).url.pathname).toBe('/v1/contract/assistant/changesets/cs-1/discard');
+    });
+
+    it('dryRunChangeset POSTs the window to the dry-run path and returns the bare job handle', async () => {
+        const f = jsonFetch(202, { report_id: 'rep_1', status: 'running' });
+        const window = { from: '2026-08-09T00:00:00Z', to: '2026-11-07T00:00:00Z' };
+        const out = await client(f).contract.assistant.dryRunChangeset('cs-1', { replay_window: window });
+        const c = callOf(f);
+        expect(c.method).toBe('POST');
+        expect(c.url.host).toBe('acme.admin.zarel.ai');
+        expect(c.url.pathname).toBe('/v1/contract/assistant/changesets/cs-1/dry-run');
+        expect(c.body).toEqual({ replay_window: window });
+        expect(out).toEqual({ report_id: 'rep_1', status: 'running' });
+    });
+
+    it('putCheckLabels PUTs both locales to the check\'s label path, encoded, and unwraps the label it answers', async () => {
+        const labels = {
+            en: { label: 'Daily total', description: 'Creating a withdrawal request is not allowed past 500,000 a day.' },
+            es: { label: 'Total diario', description: 'No se permite pedir más de 500.000 por día.' },
+        };
+        const f = jsonFetch(200, { success: true, data: { entity: 'withdrawal_requests', check: 'daily total', labels } });
+        const out = await client(f).contract.assistant.putCheckLabels('cs-1', 'withdrawal_requests', 'daily total', labels);
+        const c = callOf(f);
+        expect(c.method).toBe('PUT');
+        expect(c.url.pathname).toBe('/v1/contract/assistant/changesets/cs-1/check-labels/withdrawal_requests/daily%20total');
+        expect(c.body).toEqual(labels);
+        expect(out).toEqual({ entity: 'withdrawal_requests', check: 'daily total', labels });
     });
 });
 
@@ -93,24 +119,24 @@ describe('contract.assistant — apply 409 reseed details survive', () => {
         const f = jsonFetch(409, {
             error: { type: 'conflict', code: 'contract_hash_mismatch', message: 'stale' },
             reseeded_changeset_id: 'cs-9',
-            base_hash: 'v8',
+            base: 'v8',
         });
-        await expect(client(f).contract.assistant.applyChangeset('cs-1', { base_hash: 'v3' }))
+        await expect(client(f).contract.assistant.applyChangeset('cs-1', { base: 'v3' }))
             .rejects.toMatchObject({ code: 'contract_hash_mismatch' });
 
         const f2 = jsonFetch(409, {
             error: { type: 'conflict', code: 'contract_hash_mismatch', message: 'stale' },
             reseeded_changeset_id: 'cs-9',
-            base_hash: 'v8',
+            base: 'v8',
         });
         try {
-            await client(f2).contract.assistant.applyChangeset('cs-1', { base_hash: 'v3' });
+            await client(f2).contract.assistant.applyChangeset('cs-1', { base: 'v3' });
             throw new Error('expected throw');
         } catch (err) {
             expect(err).toBeInstanceOf(ZarelAPIError);
             const e = err as ZarelAPIError;
             expect(e.details?.reseeded_changeset_id).toBe('cs-9');
-            expect(e.details?.base_hash).toBe('v8');
+            expect(e.details?.base).toBe('v8');
         }
     });
 });

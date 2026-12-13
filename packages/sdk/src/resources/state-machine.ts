@@ -7,12 +7,6 @@ import type {
     StateMachineEventResponse,
     StateMachineInstanceListResponse,
     StateMachineInstanceResponse,
-    TransitionRequestCreateBody,
-    TransitionRequestListParams,
-    TransitionRequestListResponse,
-    TransitionRequestResolveInput,
-    TransitionRequestPatchResponse,
-    TransitionRequestResponse,
 } from '../types/state-machine';
 import type { LocaleOptions } from '../types/locale';
 import type { WorkflowReplayRequest, WorkflowReplayResponse } from '../types/workflows';
@@ -23,7 +17,6 @@ import type { WorkflowReplayRequest, WorkflowReplayResponse } from '../types/wor
  * Backs the `/runtime/state-machine/*` route family:
  *   /runtime/state-machine/instances                    (readonly)
  *   /runtime/state-machine/events                       (readonly)
- *   /runtime/state-machine/transition-requests          (mutable)
  *   /runtime/state-machine/replay                       (service endpoint)
  */
 export class StateMachineResource {
@@ -65,58 +58,6 @@ export class StateMachineResource {
             `/runtime/state-machine/events/${encodeURIComponent(eventId)}`,
             localeQuery(options),
             { operationId: 'getStateMachineEvent' },
-        );
-    }
-
-    // ── Transition Requests (mutable) ──────────────────────────────────
-
-    async listTransitionRequests(
-        params?: TransitionRequestListParams,
-        options?: LocaleOptions,
-    ): Promise<TransitionRequestListResponse> {
-        const query: Record<string, string | string[] | undefined> = {};
-        if (params?.status) query.status = params.status;
-        if (params?.roles && params.roles.length > 0) query.roles = params.roles;
-        if (options?.locale) query.locale = options.locale;
-        return await this.client.get<TransitionRequestListResponse>('/runtime/state-machine/transition-requests', query, { operationId: 'listTransitionRequests' });
-    }
-
-    /**
-     * Convenience: list transition requests with `status=pending`.
-     */
-    async listPendingTransitions(
-        params?: { roles?: string[] },
-        options?: LocaleOptions,
-    ): Promise<TransitionRequestListResponse> {
-        return await this.listTransitionRequests({
-            status: 'pending',
-            ...(params?.roles && params.roles.length > 0 ? { roles: params.roles } : {}),
-        }, options);
-    }
-
-    async getTransitionRequest(transitionRequestId: string, options?: LocaleOptions): Promise<TransitionRequestResponse> {
-        return await this.client.get<TransitionRequestResponse>(
-            `/runtime/state-machine/transition-requests/${encodeURIComponent(transitionRequestId)}`,
-            localeQuery(options),
-            { operationId: 'getTransitionRequest' },
-        );
-    }
-
-    async createTransitionRequest(body: TransitionRequestCreateBody): Promise<TransitionRequestResponse> {
-        return await this.client.post<TransitionRequestResponse>('/runtime/state-machine/transition-requests', body, { operationId: 'createTransitionRequest' });
-    }
-
-    /**
-     * Resolve (approve/reject) a pending transition request.
-     */
-    async resolveTransitionRequest(
-        transitionRequestId: string,
-        body: TransitionRequestResolveInput,
-    ): Promise<TransitionRequestPatchResponse> {
-        return await this.client.patch<TransitionRequestPatchResponse>(
-            `/runtime/state-machine/transition-requests/${encodeURIComponent(transitionRequestId)}`,
-            body,
-            { operationId: 'resolveTransitionRequest' },
         );
     }
 

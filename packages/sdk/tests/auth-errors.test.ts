@@ -118,9 +118,9 @@ describe('ZarelAuthError discriminated union', () => {
 
         const codes: string[] = [];
         for (const c of [
-            () => zarelMissingRt.runtime.records.list('orders'),
-            () => zarelMissingCt.contract.entities.list(),
-            () => zarelServer401.runtime.records.list('orders'),
+            (): Promise<unknown> => zarelMissingRt.runtime.records.list('orders'),
+            (): Promise<unknown> => zarelMissingCt.contract.entities.list(),
+            (): Promise<unknown> => zarelServer401.runtime.records.list('orders'),
         ]) {
             try { await c(); } catch (e) { codes.push((e as ZarelAuthError).code); }
         }

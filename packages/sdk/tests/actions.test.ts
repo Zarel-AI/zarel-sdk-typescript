@@ -35,16 +35,15 @@ function createResource(fetchFn: typeof globalThis.fetch): { actions: ActionsRes
 }
 
 describe('ActionsResource.dispatch', () => {
-    it('200: serializes record_id, notes, payload, idempotency_key', async () => {
+    it('200: serializes record_id and payload, and sends the given key as the Idempotency-Key header', async () => {
         const fetchFn = mockFetch(200, { success: true, data: { id: 1 }, resolved_via_action: 'place_order' });
         const { actions } = createResource(fetchFn);
+        const key = 'c'.repeat(64);
 
         const result = await actions.dispatch('place_order', {
             record_id: 7,
-            notes: 'cx asked',
             payload: { quantity: 3 },
-            idempotency_key: 'k-123',
-        });
+        }, { idempotencyKey: key });
 
         const [url, init] = (fetchFn as MockFetch).mock.calls[0] as [string, RequestInit];
         expect(url).toContain('/runtime/actions/place_order');
@@ -52,10 +51,9 @@ describe('ActionsResource.dispatch', () => {
         const body = JSON.parse(init.body as string);
         expect(body).toEqual({
             record_id: 7,
-            notes: 'cx asked',
             payload: { quantity: 3 },
-            idempotency_key: 'k-123',
         });
+        expect((init.headers as Record<string, string>)['Idempotency-Key']).toBe(key);
         expect(result.success).toBe(true);
         expect(result.resolved_via_action).toBe('place_order');
         expect(result.data).toEqual({ id: 1 });
@@ -76,11 +74,11 @@ describe('ActionsResource.dispatch', () => {
         const fetchFn = mockFetch(200, { success: true, data: null, resolved_via_action: 'bulk_close' });
         const { actions } = createResource(fetchFn);
 
-        await actions.dispatch('bulk_close', { notes: 'eod' });
+        await actions.dispatch('bulk_close', { payload: { day: 'eod' } });
 
         const [, init] = (fetchFn as MockFetch).mock.calls[0] as [string, RequestInit];
         const body = JSON.parse(init.body as string);
-        expect(body).toEqual({ notes: 'eod' });
+        expect(body).toEqual({ payload: { day: 'eod' } });
         expect('record_id' in body).toBe(false);
     });
 

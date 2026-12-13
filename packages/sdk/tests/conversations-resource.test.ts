@@ -3,7 +3,14 @@
 import { ConversationResource } from '../src/resources/conversation';
 import type { FetchClient } from '../src/_internal/fetch-client';
 
-function createMockClient() {
+interface MockClient {
+    get: jest.Mock<Promise<{ success: boolean; data: never[] }>, [path: string]>;
+    post: jest.Mock<Promise<{ success: boolean }>, [path: string, body?: unknown]>;
+    put: jest.Mock<Promise<{ success: boolean }>, [path: string, body?: unknown]>;
+    del: jest.Mock<Promise<{ success: boolean }>, [path: string]>;
+}
+
+function createMockClient(): MockClient {
     return {
         get: jest.fn(async (_path: string) => ({ success: true, data: [] })),
         post: jest.fn(async (_path: string, _body?: unknown) => ({ success: true })),

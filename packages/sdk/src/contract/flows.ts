@@ -4,7 +4,7 @@
 //
 // The typed SDK path for flow definitions (`GET/POST/PUT/DELETE /contract/flows`).
 // Maps to the contract API's `/contract/flows` route family. Mirrors
-// `SkillsResource`/`RolesResource` shape.
+// `RolesResource` shape.
 //
 // THE RESPONSES ARE TYPED from the published schema. `types/flows-contract.ts` carries the
 // derived types; an index signature would declare everything and therefore nothing.

@@ -8,7 +8,8 @@ function createZarelWithMock(): { zarel: Zarel; fetchFn: MockFetch } {
     const fetchFn: MockFetch = jest.fn<Promise<Response>, [input: string | URL | Request, init?: RequestInit]>().mockResolvedValue({
         ok: true,
         status: 200,
-        json: () => Promise.resolve({ success: true }),
+        // `spec_hash` and `base` because the SDK refuses a snapshot that reports either missing.
+        json: () => Promise.resolve({ success: true, spec_hash: '5a'.repeat(32), base: '5b'.repeat(32) }),
         headers: new Headers(),
     } as Response);
 
@@ -60,6 +61,14 @@ describe('Resource modules — HTTP method + path', () => {
             expect(getCallBody(fetchFn)).toEqual({ message: 'hello', session_key: 'cs_1' });
         });
 
+        it('confirm() → POST /runtime/conversation/confirmations/{id}', async () => {
+            const { zarel, fetchFn } = createZarelWithMock();
+            await zarel.runtime.conversation.confirm('6f9619ff-8b86-4011-b42d-00c04fc964ff', { session_key: 'cs_1', decision: 'confirm' });
+            expect(getCallMethod(fetchFn)).toBe('POST');
+            expect(getCallUrl(fetchFn)).toContain('/runtime/conversation/confirmations/6f9619ff-8b86-4011-b42d-00c04fc964ff');
+            expect(getCallBody(fetchFn)).toEqual({ session_key: 'cs_1', decision: 'confirm' });
+        });
+
         it('sessions() → GET /runtime/conversation/sessions', async () => {
             const { zarel, fetchFn } = createZarelWithMock();
             await zarel.runtime.conversation.sessions.list();
@@ -86,7 +95,7 @@ describe('Resource modules — HTTP method + path', () => {
 
         it('mcp() → GET /runtime/tools/mcp/list', async () => {
             const { zarel, fetchFn } = createZarelWithMock();
-            await zarel.runtime.tools.mcp();
+            await zarel.runtime.tools.mcp.list();
             expect(getCallUrl(fetchFn)).toContain('/runtime/tools/mcp/list');
         });
 
@@ -99,6 +108,29 @@ describe('Resource modules — HTTP method + path', () => {
                 tool: 'list_tickets',
                 parameters: { limit: 5 },
             });
+        });
+
+        // A tool that writes through the write boundary holds the key; every other tool ignores it, so
+        // a key the SDK minted for it would make a retry run it twice.
+        const keyOf = (fetchFn: MockFetch): unknown => (fetchFn.mock.calls[0]?.[1] as RequestInit).headers
+            && ((fetchFn.mock.calls[0]?.[1] as RequestInit).headers as Record<string, string>)['Idempotency-Key'];
+
+        it('call() sends no Idempotency-Key of its own', async () => {
+            const { zarel, fetchFn } = createZarelWithMock();
+            await zarel.runtime.tools.call('list_tickets', {});
+            expect(keyOf(fetchFn)).toBeUndefined();
+        });
+
+        it('call() refuses a key that is not 64 lowercase hex before sending', async () => {
+            const { zarel, fetchFn } = createZarelWithMock();
+            await expect(zarel.runtime.tools.call('revoke_role', {}, { idempotencyKey: '' })).rejects.toThrow('64 lowercase hex');
+            expect(fetchFn).not.toHaveBeenCalled();
+        });
+
+        it('call() sends the key the caller passes', async () => {
+            const { zarel, fetchFn } = createZarelWithMock();
+            await zarel.runtime.tools.call('revoke_role', { target_user_name: 'b', role_name: 'r' }, { idempotencyKey: 'c'.repeat(64) });
+            expect(keyOf(fetchFn)).toBe('c'.repeat(64));
         });
     });
 
@@ -173,22 +205,22 @@ describe('Resource modules — HTTP method + path', () => {
             expect(getCallUrl(fetchFn)).toContain('instance_id=inst-123');
         });
 
-        it('listPendingTransitions() → GET /runtime/state-machine/transition-requests?status=pending', async () => {
+        it('listPendingApprovalRequests() → GET /runtime/approval-requests?status=pending', async () => {
             const { zarel, fetchFn } = createZarelWithMock();
-            await zarel.runtime.stateMachine.transitions.listPending({ roles: ['admin'] });
-            expect(getCallUrl(fetchFn)).toContain('/runtime/state-machine/transition-requests');
+            await zarel.runtime.approvalRequests.listPending({ roles: ['admin'] });
+            expect(getCallUrl(fetchFn)).toContain('/runtime/approval-requests');
             expect(getCallUrl(fetchFn)).toContain('status=pending');
             expect(getCallUrl(fetchFn)).toContain('roles=admin');
         });
 
-        it('resolveTransitionRequest() → PATCH /runtime/state-machine/transition-requests/{id}', async () => {
+        it('resolveApprovalRequest() → PATCH /runtime/approval-requests/{id}', async () => {
             const { zarel, fetchFn } = createZarelWithMock();
             // `status`, not `decision`. The server reads `status`, `resolved_by`,
             // `resolved_at` and `decision_notes`; a body carrying none of them is refused
             // *"patch body requires at least one mutable field"*.
-            await zarel.runtime.stateMachine.transitions.resolve('apr-001', { status: 'approved' });
+            await zarel.runtime.approvalRequests.resolve('apr-001', { status: 'approved' });
             expect(getCallMethod(fetchFn)).toBe('PATCH');
-            expect(getCallUrl(fetchFn)).toContain('/runtime/state-machine/transition-requests/apr-001');
+            expect(getCallUrl(fetchFn)).toContain('/runtime/approval-requests/apr-001');
             expect(getCallBody(fetchFn)).toEqual({ status: 'approved' });
         });
     });
@@ -220,6 +252,14 @@ describe('Resource modules — HTTP method + path', () => {
             await zarel.runtime.entities.recompute('tickets');
             expect(getCallUrl(fetchFn)).toContain('/runtime/entities/tickets/recompute');
         });
+
+        // A recompute runs as a job: the job it answers is read again by its id.
+        it('runtime.jobs.get() → GET /runtime/jobs/{id}', async () => {
+            const { zarel, fetchFn } = createZarelWithMock();
+            await zarel.runtime.jobs.get('7a1f3c2e-0d4b-4c8a-9e6f-2b5d8c1a4e70');
+            expect(getCallMethod(fetchFn)).toBe('GET');
+            expect(getCallUrl(fetchFn)).toContain('/runtime/jobs/7a1f3c2e-0d4b-4c8a-9e6f-2b5d8c1a4e70');
+        });
     });
 
     // ── Spec ────────────────────────────────────────────────────────────
@@ -228,15 +268,25 @@ describe('Resource modules — HTTP method + path', () => {
             const { zarel, fetchFn } = createZarelWithMock();
             await zarel.contract.spec.publish({
                 files: { structural: 'spec_version: "1.0"' },
-                mode: 'upsert',
+                replaces: { kind: 'only', only: ['entities'] },
             });
             expect(getCallMethod(fetchFn)).toBe('POST');
             expect(getCallUrl(fetchFn)).toContain('/contract/spec/publish');
         });
 
+        it('publishSemantics() → POST /contract/spec/publish with no structural file, over the base it names', async () => {
+            const { zarel, fetchFn } = createZarelWithMock();
+            await zarel.contract.spec.publishSemantics({ files: { semanticByLocale: { es: 'labels: {}' } }, expected_base: 'a'.repeat(64) });
+            expect(getCallMethod(fetchFn)).toBe('POST');
+            expect(getCallUrl(fetchFn)).toContain('/contract/spec/publish');
+            const sent = JSON.parse(String((fetchFn.mock.calls[0]?.[1] as { body?: string } | undefined)?.body)) as Record<string, unknown>;
+            expect(Object.keys(sent).sort()).toEqual(['expected_base', 'files']);
+            expect(Object.keys(sent.files as object)).toEqual(['semanticByLocale']);
+        });
+
         it('diff() → POST /contract/spec/diff', async () => {
             const { zarel, fetchFn } = createZarelWithMock();
-            await zarel.contract.spec.diff({ proposed_spec: 'spec_version: "1.0"' });
+            await zarel.contract.spec.diff({ proposed_spec: 'spec_version: "1.0"', replaces: { kind: 'all' } });
             expect(getCallMethod(fetchFn)).toBe('POST');
             expect(getCallUrl(fetchFn)).toContain('/contract/spec/diff');
         });
@@ -245,7 +295,7 @@ describe('Resource modules — HTTP method + path', () => {
             const { zarel, fetchFn } = createZarelWithMock();
             await zarel.contract.spec.apply({
                 files: { structural: 'spec_version: "1.0"' },
-                mode: 'replace',
+                replaces: { kind: 'all' },
             });
             expect(getCallMethod(fetchFn)).toBe('POST');
             expect(getCallUrl(fetchFn)).toContain('/contract/spec/apply');
@@ -269,6 +319,7 @@ describe('Resource modules — HTTP method + path', () => {
                 json: () => Promise.resolve({
                     tenant_name: 't',
                     contract_version: 5,
+                    spec_hash: '5a'.repeat(32), base: '5b'.repeat(32),
                     entities: [{ name: 'clients', fields: [] }],
                     roles: [{ name: 'admin' }],
                 }),
@@ -306,6 +357,28 @@ describe('Resource modules — HTTP method + path', () => {
         });
     });
 
+    // ── Contract spec export ─────────────────────────────────────
+    describe('contract spec', () => {
+        it('export() → GET /contract/spec/export, pinned to a version only when asked', async () => {
+            const { zarel, fetchFn } = createZarelWithMock();
+            await zarel.contract.spec.export();
+            expect(getCallMethod(fetchFn)).toBe('GET');
+            expect(getCallUrl(fetchFn)).toMatch(/\/contract\/spec\/export$/);
+            await zarel.contract.spec.export({ version: 4 });
+            expect(getCallUrl(fetchFn, 1)).toContain('/contract/spec/export?version=4');
+        });
+
+        it('copy routes → the target\'s own two paths', async () => {
+            const { zarel, fetchFn } = createZarelWithMock();
+            await zarel.contract.spec.copySources();
+            expect(getCallMethod(fetchFn)).toBe('GET');
+            expect(getCallUrl(fetchFn)).toMatch(/\/contract\/spec\/copy-sources$/);
+            await zarel.contract.spec.copySource({ source: 'acme-dev', version: 4 });
+            expect(getCallMethod(fetchFn, 1)).toBe('POST');
+            expect(getCallUrl(fetchFn, 1)).toMatch(/\/contract\/spec\/copy-source$/);
+        });
+    });
+
     // ── Imports ─────────────────────────────────────────────────────────
     describe('imports', () => {
         it('snapshot() → POST /runtime/imports/snapshot', async () => {
@@ -315,6 +388,13 @@ describe('Resource modules — HTTP method + path', () => {
             });
             expect(getCallMethod(fetchFn)).toBe('POST');
             expect(getCallUrl(fetchFn)).toContain('/runtime/imports/snapshot');
+        });
+
+        it('exportSnapshot() → GET /runtime/exports/snapshot', async () => {
+            const { zarel, fetchFn } = createZarelWithMock();
+            await zarel.runtime.imports.exportSnapshot();
+            expect(getCallMethod(fetchFn)).toBe('GET');
+            expect(getCallUrl(fetchFn)).toContain('/runtime/exports/snapshot');
         });
 
     });

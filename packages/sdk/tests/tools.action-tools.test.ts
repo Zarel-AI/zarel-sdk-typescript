@@ -19,7 +19,6 @@ describe('UserToolCatalog.actions (SDK type surface)', () => {
             entities: [],
             roles: [],
             flows: [],
-            skills: [],
             admin_sections: [],
             // No actions — must compile.
         };
@@ -34,6 +33,7 @@ describe('UserToolCatalog.actions (SDK type surface)', () => {
             description: 'Cancel a booking',
             intent_type: 'action.cancel_booking',
             provenance: 'native',
+            writes: ['status'],
         };
         const catalog: UserToolCatalog = {
             tenant_name: 't',
@@ -42,7 +42,6 @@ describe('UserToolCatalog.actions (SDK type surface)', () => {
             entities: [],
             roles: [],
             flows: [],
-            skills: [],
             admin_sections: [],
             actions: [tool],
         };
@@ -58,6 +57,7 @@ describe('UserToolCatalog.actions (SDK type surface)', () => {
             verb: 'update',
             intent_type: 'external.stripe.refund',
             provenance: 'external',
+            writes: [],
         };
         expect(tool.provenance).toBe('external');
     });

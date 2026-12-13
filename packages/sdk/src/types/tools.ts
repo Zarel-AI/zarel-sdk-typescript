@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
 // ── Tools ────────────────────────────────────────────────────────────────
+import type { SortSpec } from './records';
 
 export interface UserVisibleAction {
     action: 'create' | 'read' | 'list' | 'update' | 'delete';
     owned_only: boolean;
+    /**
+     * A write verb (create, update, delete) carrying a named action: the bare record surface
+     * refuses its generic write `action_required`, and the verb is performed by dispatching one
+     * of `dispatchable_actions` instead. Omitted otherwise.
+     */
+    requires_named_action?: true;
 }
 
 export interface FieldToolDefinition {
@@ -44,6 +51,25 @@ export interface FieldToolDefinition {
         | { bind: string }
         | { assert: string }
         | { immutable_after_set: true };
+    /**
+     * The field is `personal` (ADR-0153): its value is never read by the database, so a list is
+     * neither filtered nor sorted by it — the server refuses either. Omitted when not personal.
+     * (Mirror of the contract-side `FieldToolDefinition` — kept in lockstep.)
+     */
+    personal?: true;
+    /**
+     * Why a list can neither be filtered nor sorted by this field — a value computed when a record is
+     * read that the database cannot compute for every row — which the server refuses. Omitted when a
+     * list may name it. (Mirror of the contract-side `FieldToolDefinition` — kept in lockstep.)
+     */
+    not_queryable?: string;
+    /**
+     * The field is governed by a state machine, and `initial` is the state every record is born at
+     * (its declared `default`). A create takes no value for it; a later state is reached by a
+     * transition. Omitted when the field declares no transition.
+     * (Mirror of the contract-side `FieldToolDefinition` — kept in lockstep.)
+     */
+    governed?: { initial: string };
 }
 
 export interface UserVisibleEntityTool {
@@ -53,6 +79,11 @@ export interface UserVisibleEntityTool {
     actions: UserVisibleAction[];
     fields: FieldToolDefinition[];
     tool_names: string[];
+    /**
+     * The order a list of this entity comes back in when the caller names no `sort` — the
+     * entity's declared `default_sort`. Omitted when it declares none.
+     */
+    default_sort?: SortSpec[];
 }
 
 /**
@@ -60,25 +91,40 @@ export interface UserVisibleEntityTool {
  * the catalog. `requires_reason` is omitted when the
  * underlying flag is `false` or absent.
  */
-export interface TransitionEdge {
+export interface Transition {
     from: string;
     to: string;
     requires_reason?: boolean;
 }
 
 /**
+ * A transition THIS caller may take, as the server's floor reads the grants that open it. `when_owner`
+ * marks a transition the caller takes only on a record it owns. The server still judges every request.
+ * (Mirror of the contract-side `ActorTransition` — kept in lockstep.)
+ */
+export interface ActorTransition {
+    from: string;
+    to: string;
+    requires_reason?: true;
+    when_owner?: true;
+    /** The named actions this transition may be taken through; absent ⇒ no named action takes it. */
+    actions?: readonly string[];
+}
+
+/**
  * Per-user projection of a state-machine `(entity, field)` transition tool
- * trio. Carries the rendering inputs needed by the UI surfaces
- * (`<FieldTransitions>`, `<TransitionRequestQueue>`).
+ * pair. Carries the rendering inputs needed by the UI surfaces
+ * (`<FieldTransitions>`, `<ApprovalRequestQueue>`).
  */
 export interface UserVisibleTransitionTool {
     entity_name: string;
     field_name: string;
     request_tool_name: string;
-    resolve_tool_name: string;
     list_pending_tool_name: string;
     target_states: readonly string[];
-    transitions: readonly TransitionEdge[];
+    transitions: readonly Transition[];
+    /** The transitions of `transitions` this caller may take, in the same order. */
+    actor_transitions: readonly ActorTransition[];
     field_label?: string;
     field_description?: string;
     inspect: boolean;
@@ -105,6 +151,12 @@ export interface UserVisibleActionTool {
     intent_type: string;
     /** Whether the action is native (declared in tenant YAML) or external. */
     provenance: 'native' | 'external';
+    /**
+     * The fields the action declares it writes: its whole input, which its form takes, narrowed by
+     * the caller's grant. Empty for a `read`, `list` or `delete` action. A dispatch stating another
+     * field is refused `action_required`.
+     */
+    writes: string[];
 }
 
 /**
@@ -130,29 +182,19 @@ export interface UserVisibleFlow {
 }
 
 /**
- * Per-tenant skill declaration projected for users whose role set satisfies
- * the skill's YAML `constraints[]`.
- */
-export interface UserVisibleSkill {
-    name: string;
-    label?: string;
-    description?: string;
-}
-
-/**
- * Mirror of `@zarel-ai/contract`'s `CONTRACT_SECTION_NAMES`. The closed set
+ * Mirror of `@zarel-ai/contract-model`'s `CONTRACT_SECTION_NAMES`. The closed set
  * of contract sections; `UserToolCatalog.admin_sections` is a subset (the
  * sections the user can `update`). The SDK has no dependencies and does not
  * import the contract package, so this is a hand-maintained mirror: keep it
  * equal to the contract package's list.
  */
 export const CONTRACT_SECTION_NAMES = [
-    'metadata', 'entities', 'roles', 'skills', 'actions', 'schemas',
-    'capabilities', 'flows', 'constraints', 'events',
-    'llm', 'embeddings', 'treatment',
-    'channels', 'channels/credentials',
-    'mcp_servers', 'quotas', 'timezone',
-    'process_model', 'authorization',
+    'metadata', 'entities', 'roles', 'actions', 'schemas',
+    'capabilities', 'flows', 'constraints', 'events', 'schedules',
+    'llm', 'embeddings', 'payments', 'treatment',
+    'channels', 'channels/credentials', 'api_keys',
+    'mcp_servers', 'quotas', 'timezone', 'identity', 'labels',
+    'authorization',
 ] as const;
 
 export type ContractSectionName = typeof CONTRACT_SECTION_NAMES[number];
@@ -182,11 +224,9 @@ export interface UserToolCatalog {
     roles: UserVisibleRole[];
     /** Flows the user can `inspect` (open by default). */
     flows: UserVisibleFlow[];
-    /** Skills whose YAML `constraints` evaluate true for the user. */
-    skills: UserVisibleSkill[];
     /**
      * Contract sections the user can `update`. A UI can derive which admin
-     * **mutation** pages to offer (roles, skills, flows, authorization,
+     * **mutation** pages to offer (roles, flows, authorization,
      * state machines, settings) and the admin-tier pages (imports, API keys)
      * from this.
      */

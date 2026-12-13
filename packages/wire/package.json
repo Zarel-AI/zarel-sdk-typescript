@@ -1,0 +1,44 @@
+{
+    "name": "@zarel-ai/wire",
+    "version": "0.0.0",
+    "private": true,
+    "description": "What the platform's wire holds ONCE for both sides of it: a tenant's hosts and name (./tenant-host) and the signing half of a webhook delivery (./webhook-signature). Private, Layer 0: the engine imports it, and the public @zarel-ai/sdk bundles it at build (`inlinedAtBuild`), so no second copy exists to hold equal.",
+    "license": "MIT",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        },
+        "./tenant-host": {
+            "types": "./dist/tenant-host.d.ts",
+            "default": "./dist/tenant-host.js"
+        },
+        "./webhook-signature": {
+            "types": "./dist/webhook-signature.d.ts",
+            "default": "./dist/webhook-signature.js"
+        },
+        "./package.json": "./package.json"
+    },
+    "files": [
+        "dist"
+    ],
+    "engines": {
+        "node": ">=18.0.0"
+    },
+    "sideEffects": false,
+    "scripts": {
+        "build": "rm -rf dist && tsc",
+        "typecheck": "tsc -p tsconfig.test.json",
+        "test": "jest"
+    },
+    "devDependencies": {
+        "@jest/globals": "^30.2.0",
+        "@types/jest": "^30.0.0",
+        "@types/node": "^24.19.4",
+        "jest": "^30.2.0",
+        "ts-jest": "^29.4.9",
+        "typescript": "^6.0.3"
+    }
+}

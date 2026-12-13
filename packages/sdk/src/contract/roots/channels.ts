@@ -23,7 +23,8 @@ export class ChannelCredentialsResource {
         return await this.client.get('/contract/channels/credentials', undefined, { operationId: 'listChannelCredentials' });
     }
 
-    async issue(input: JsonObject): Promise<JsonObject> {
+    /** The body is `channel_name` alone; the route refuses any other key with a 400. */
+    async issue(input: { readonly channel_name: string }): Promise<JsonObject> {
         return await this.client.post('/contract/channels/credentials', input, { operationId: 'issueChannelCredential' });
     }
 

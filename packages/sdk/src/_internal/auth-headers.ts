@@ -3,7 +3,7 @@
 import { requireToken } from './require-token';
 import type { TokenInput } from './fetch-client';
 
-export type RequireTokenCode = 'runtime_token_missing' | 'contract_token_missing';
+export type RequireTokenCode = 'runtime_token_missing' | 'contract_token_missing' | 'mcp_token_missing' | 'platform_token_missing';
 
 /**
  * The SINGLE auth authority shared by BOTH request paths — the REST

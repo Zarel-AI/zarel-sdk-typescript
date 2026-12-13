@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
 // The SSE helper adds ZERO runtime dependencies. Its modules import
-// only native globals + relative SDK files; the SDK's `dependencies` stay empty.
+// only native globals + relative SDK files. That the SDK's `dependencies` stay
+// empty is `zero-runtime-deps.test.ts`'s.
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -23,12 +24,5 @@ describe('SSE helper has zero runtime dependencies', () => {
             const external = specs.filter((s) => !s.startsWith('.'));
             expect({ mod, external }).toEqual({ mod, external: [] });
         }
-    });
-
-    it('keeps the SDK runtime dependencies empty (no eventsource/zod added)', () => {
-        const pkg = JSON.parse(readFileSync(join(SRC, '..', 'package.json'), 'utf8')) as {
-            dependencies?: Record<string, string>;
-        };
-        expect(Object.keys(pkg.dependencies ?? {})).toHaveLength(0);
     });
 });

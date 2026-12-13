@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
 export type {
+    AssistantConversationTurn,
+    AssistantTurnAccepted,
     ConversationRequest,
     ConversationResponse,
     ConversationTurn,
     InteractionContext,
     ConversationDebugInfo,
+    ConversationTurnReplay,
+    ConversationTurnAccepted,
+    ConversationPendingApproval,
+    ConversationPendingConfirmation,
+    ConversationConnectionRequired,
+    ConfirmationDecisionRequest,
 } from './conversation';
+export { isTurnAccepted } from './conversation';
 
 export type {
+    ActionDispatchOptions,
     ActionDispatchParams,
     ActionDispatchSuccessResponse,
 } from './actions';
@@ -28,7 +38,8 @@ export type {
     UserVisibleEntityTool,
     UserVisibleAction,
     UserVisibleTransitionTool,
-    TransitionEdge,
+    Transition,
+    ActorTransition,
     UserVisibleActionTool,
     FieldToolDefinition,
     McpToolDefinition,
@@ -42,7 +53,6 @@ export type {
     WorkflowReplayEventResult,
     WorkflowStateMachineConfig,
     WorkflowTransitionConfig,
-    WorkflowTransitionRule,
 } from './workflows';
 
 export type {
@@ -53,16 +63,31 @@ export type {
     StateMachineEvent,
     StateMachineEventListResponse,
     StateMachineEventResponse,
-    TransitionRequestStatus,
-    TransitionRequestListParams,
-    TransitionRequestItem,
-    TransitionRequestListResponse,
-    TransitionRequestResponse,
-    TransitionRequestCreateBody,
-    TransitionRequestPatchBody,
-    TransitionRequestResolveInput,
-    TransitionRequestPatchResponse,
 } from './state-machine';
+
+export type {
+    ApprovalRequestStatus,
+    ApprovalRequestListParams,
+    ApprovalRequestItem,
+    ApprovalRequestListResponse,
+    ApprovalRequestResponse,
+    ApprovalRequestCreateBody,
+    ApprovalRequestPatchBody,
+    ApprovalRequestResolveInput,
+    ApprovalRequestPatchResponse,
+} from './approval-requests';
+
+export type {
+    PublicationStatus,
+    SectionApprovalMode,
+    Publication,
+    PublicationProposed,
+    PublicationListParams,
+    PublicationApproveRequest,
+    PublicationApproveResult,
+    PublicationRejectRequest,
+    PublicationDecisionRequest,
+} from './publications';
 
 export type {
     FlowInstance,
@@ -83,7 +108,12 @@ export type {
     RefLabel,
     RecordListParams,
     RecordListResponse,
+    AvailabilityParams,
+    AvailabilityResponse,
+    AvailabilitySlot,
     RecordResponse,
+    RecordRewriteOptions,
+    VersionedRecord,
 } from './records';
 
 // The contract-plane flow types, and `ContractDeletedAck` — the shape EVERY contract DELETE
@@ -104,14 +134,12 @@ export type {
     ContractTreatment,
     ContractTreatmentWrite,
     ContractTreatmentRails,
-    ContractVocabularyEntry,
-    ContractVocabularyCreate,
-    ContractVocabularyWrite,
     ContractProfile,
     ContractProfileWrite,
     ContractProfileCreate,
     ContractTenantMetadata,
     ContractTenantMetadataWrite,
+    ContractTenantMetadataPatch,
 } from './treatment-contract';
 
 // The four flat collections. Same reason again.
@@ -125,11 +153,6 @@ export type {
     ConstraintRecord,
     ConstraintCreate,
     ConstraintWrite,
-    PhaseRecord,
-    PhaseCreate,
-    PhaseWrite,
-    PhaseEntryCondition,
-    PhaseActionScope,
 } from './collections-contract';
 
 // `mcp-servers`, its nested `allowed-tools` and `events/rules`. Same reason again.
@@ -175,20 +198,15 @@ export type {
 
 export type {
     RoleAssignRequest,
-    EventRecord,
-    EventListResponse,
+    EventDelivery,
+    EventDeliveryListResponse,
     EventSubscriptionInput,
+    EventSubscriptionPatch,
     ErrorBody,
 } from './platform';
 
 export type {
     HealthResponse,
-    MetricsResponse,
-    ApiKeyCreateRequest,
-    ApiKeyCreateResponse,
-    ApiKeyListItem,
-    ApiKeyListResponse,
-    ApiKeyDeleteResponse,
 } from './system';
 
 export type {
@@ -196,10 +214,8 @@ export type {
     BulkImportItem,
     BulkImportRequest,
     BulkImportItemResult,
-    BulkImportResponse,
     SnapshotImportFile,
     SnapshotImportRequest,
-    SnapshotImportResponse,
 } from './imports';
 
 export type {
@@ -215,23 +231,23 @@ export type {
 } from './traces';
 
 export type {
-    SpecSection,
-    ChangeKind,
-    ImpactClass,
-    ReviewerRole,
-    SpecHashes,
-    SpecChange,
-    ImpactSummary,
-    SpecDiff,
-    SpecApplyMode,
+    SpecReplaces,
+    SpecReplaceableRoot,
     SpecFiles,
     SpecPublishRequest,
+    SpecSemanticsPublishRequest,
     SpecPublishResponse,
+    SpecPublishProposedResponse,
+    SpecPublishReplay,
+    SpecPublishProposedReplay,
     StrippedGrant,
     SpecDiffRequest,
-    SpecApplyGating,
     SpecApplyRequest,
     SpecApplyResponse,
+    SpecApplyUnchangedResponse,
+    SpecApplyProposedResponse,
+    SpecApplyReplay,
+    SpecApplyProposedReplay,
     SpecSnapshotV1Response,
     SpecDryRunStatus,
     SpecDryRunSubmitRequest,
@@ -244,6 +260,7 @@ export type {
     ConversationSessionStatus,
     ConversationSessionSummary,
     ConversationTurnRecord,
+    ConversationTurnAnswer,
     ConversationActionRecord,
     ConversationSessionDetail,
     ConversationSessionListParams,

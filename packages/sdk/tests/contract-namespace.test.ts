@@ -20,7 +20,7 @@ function okFetch(): MockFetch {
 }
 
 describe('contract namespace — host derivation', () => {
-    it('entities.list with tenant slug targets https://{tenant}.admin.zarel.ai/v1/contract/entities', async () => {
+    it('entities.list with tenant name targets https://{tenant}.admin.zarel.ai/v1/contract/entities', async () => {
         const fetchFn = okFetch();
         const zarel = new Zarel({ tenant: 'acme', contractToken: 'ct', fetch: fetchFn });
         await zarel.contract.entities.list();

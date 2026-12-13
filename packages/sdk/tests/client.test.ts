@@ -53,6 +53,24 @@ describe('Zarel Client', () => {
         expect(url).toContain('acme.zarel.ai');
     });
 
+    // A tenant's name is the first label of its hosts, untranslated (a host with `_` is no DNS name, and browsers drop a CSP naming one).
+    it('names a tenant\'s hosts by its name, on both planes, and refuses a name with `_`', async () => {
+        const fetchFn = noopFetch();
+        const zarel = new Zarel({ runtimeToken: 'rt', contractToken: 'ct', tenant: 'demo-fintech-credit', fetch: fetchFn });
+        await zarel.runtime.conversation.sessions.list();
+        expect((fetchFn.mock.calls[0]![0] as string)).toContain('https://demo-fintech-credit.zarel.ai/v1');
+        await zarel.contract.entities.list().catch(() => undefined);
+        expect((fetchFn.mock.calls[1]![0] as string)).toContain('https://demo-fintech-credit.admin.zarel.ai/v1');
+        expect(() => new Zarel({ runtimeToken: 'rt', tenant: 'demo_fintech_credit', fetch: fetchFn })).toThrow(/is not a tenant name/);
+    });
+
+    it('derives the admin host from a runtime host, and not from a host that names no tenant', async () => {
+        const fetchFn = noopFetch();
+        const zarel = new Zarel({ runtimeToken: 'rt', contractToken: 'ct', runtimeBaseUrl: 'https://demo-fintech-credit.zarel.local/v1', fetch: fetchFn });
+        await zarel.contract.entities.list().catch(() => undefined);
+        expect((fetchFn.mock.calls[0]![0] as string)).toContain('https://demo-fintech-credit.admin.zarel.local/v1');
+    });
+
     it('uses runtimeBaseUrl when provided (overrides tenant)', async () => {
         const fetchFn = noopFetch();
         const zarel = new Zarel({

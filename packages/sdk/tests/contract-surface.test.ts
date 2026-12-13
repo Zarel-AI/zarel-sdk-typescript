@@ -2,11 +2,12 @@
 // Copyright 2026 Nicolas Moreno
 // Tests for the contract-plane surface.
 //
-// Covers: contract.batch, contract.spec.dryRun, contract.skills,
+// Covers: contract.batch, contract.spec.dryRun,
 // contract.actions, the contract-section collections, and the
 // singleton documents (no `admin`/`singletons` namespace levels).
 
 import { Zarel } from '../src/client';
+import { SPEC_REPLACEABLE_ROOTS } from '../src/types/contracts';
 
 type MockFetch = jest.Mock<Promise<Response>, [input: string | URL | Request, init?: RequestInit]>;
 
@@ -50,11 +51,109 @@ describe('contract.batch', () => {
         const { zarel, fetchFn } = makeClient();
         // `operations` / `path` is the body the server accepts; a body without
         // `operations` is refused with `batch_operations_missing`.
-        const payload = { operations: [{ id: '1', method: 'GET' as const, path: '/runtime/records/orders' }] };
-        await zarel.contract.batch.execute(payload);
+        const payload = { operations: [{ id: '1', method: 'POST' as const, path: '/roles', body: { name: 'auditor' } }] };
+        await zarel.contract.batch(payload);
         expect(callMethod(fetchFn)).toBe('POST');
         expect(callUrl(fetchFn)).toContain('/contract/batch');
         expect(callBody(fetchFn)).toEqual(payload);
+    });
+});
+
+describe('contract.drafts', () => {
+    it('reaches each draft operation at its published path and method', async () => {
+        const { zarel, fetchFn } = makeClient();
+        await zarel.contract.drafts.publish({ expected_base: 'a'.repeat(64) });
+        expect(callMethod(fetchFn)).toBe('POST');
+        expect(callUrl(fetchFn)).toContain('/contract/drafts/mine/publish');
+        expect(callBody(fetchFn)).toEqual({ expected_base: 'a'.repeat(64) });
+    });
+});
+
+/** A client whose every call is answered `status` with `body` as the route answers it. */
+function answering(status: number, body: unknown): { zarel: Zarel; fetchFn: MockFetch } {
+    const made = makeClient();
+    made.fetchFn.mockResolvedValue({ ok: true, status, json: () => Promise.resolve(body), headers: new Headers() } as Response);
+    return made;
+}
+
+describe('contract.spec.apply', () => {
+    it('reads the bare body the route answers, live or waiting for approval', async () => {
+        // The route has never wrapped this body; unwrapping it threw on every apply that succeeded.
+        const applied = { applied: true, diff: {}, stripped_grants: [], spec_hash: 'b'.repeat(64) };
+        expect(await answering(200, applied).zarel.contract.spec.apply({ files: { structural: 'spec_version: "1.0"' }, replaces: { kind: 'only', only: ['entities'] } })).toEqual(applied);
+        const proposed = {
+            applied: false, diff: {}, stripped_grants: [],
+            publication: { id: '7f1c5d36-55a4-4f4e-9b0e-0a3a8b1f2c11', status: 'proposed', proposed_hash: 'c'.repeat(64), requirements: { timezone: 'four_eyes' } },
+        };
+        expect(await answering(202, proposed).zarel.contract.spec.apply({ files: { structural: 'spec_version: "1.0"' }, replaces: { kind: 'only', only: ['entities'] } })).toEqual(proposed);
+    });
+});
+
+describe('a promotion carries the platform\'s attestation', () => {
+    const files = { files: { structural: 'spec_version: "1.0"' }, replaces: { kind: 'all' as const } };
+    const headerOf = (fetchFn: MockFetch): string | undefined => {
+        const init = fetchFn.mock.calls[0]?.[1];
+        return (init?.headers as Record<string, string> | undefined)?.['X-Promotion-Attestation'];
+    };
+
+    it('sends it as X-Promotion-Attestation on apply and on diff', async () => {
+        const a = makeClient();
+        await a.zarel.contract.spec.apply(files, { promotionAttestation: 'a.b.c' });
+        expect(headerOf(a.fetchFn)).toBe('a.b.c');
+        const d = makeClient();
+        await d.zarel.contract.spec.diff({ proposed_spec: 'spec_version: "1.0"', replaces: { kind: 'all' } }, { promotionAttestation: 'a.b.c' });
+        expect(headerOf(d.fetchFn)).toBe('a.b.c');
+    });
+
+    it('sends none when the call is no promotion', async () => {
+        const a = makeClient();
+        await a.zarel.contract.spec.apply(files);
+        expect(headerOf(a.fetchFn)).toBeUndefined();
+    });
+});
+
+describe('contract.publications', () => {
+    const id = '7f1c5d36-55a4-4f4e-9b0e-0a3a8b1f2c11';
+
+    it('reaches each publication operation at its published path and method', async () => {
+        const { zarel, fetchFn } = makeClient();
+        await zarel.contract.publications.list({ status: 'proposed', limit: 10 });
+        await zarel.contract.publications.get(id);
+        await zarel.contract.publications.diff(id);
+        await zarel.contract.publications.approve(id, { sections: ['timezone'] });
+        await zarel.contract.publications.reject(id, { reason: 'not now' });
+        await zarel.contract.publications.withdraw(id);
+        const calls = fetchFn.mock.calls.map((_c, i) => [callMethod(fetchFn, i), new URL(callUrl(fetchFn, i)).pathname + new URL(callUrl(fetchFn, i)).search]);
+        expect(calls).toEqual([
+            ['GET', '/v1/contract/publications?status=proposed&limit=10'],
+            ['GET', `/v1/contract/publications/${id}`],
+            ['GET', `/v1/contract/publications/${id}/diff`],
+            ['POST', `/v1/contract/publications/${id}/approvals`],
+            ['PATCH', `/v1/contract/publications/${id}`],
+            ['PATCH', `/v1/contract/publications/${id}`],
+        ]);
+        expect(callBody(fetchFn, 3)).toEqual({ sections: ['timezone'] });
+        expect(callBody(fetchFn, 4)).toEqual({ status: 'rejected', reason: 'not now' });
+        expect(callBody(fetchFn, 5)).toEqual({ status: 'withdrawn' });
+    });
+});
+
+describe('an import request states what it replaces', () => {
+    it('sends `replaces` as given on publish, apply, diff and dry-run, and no `mode`', async () => {
+        const { zarel, fetchFn } = makeClient();
+        await zarel.contract.spec.publish({ files: { structural: 'spec_version: "1.0"' }, replaces: { kind: 'only', only: ['entities', 'roles'] } });
+        await zarel.contract.spec.apply({ files: { structural: 'spec_version: "1.0"' }, replaces: { kind: 'all' } });
+        await zarel.contract.spec.diff({ proposed_spec: 'spec_version: "1.0"', replaces: { kind: 'only', only: ['flows'] } });
+        await zarel.contract.spec.dryRun.submit({ proposed_spec: 'spec_version: "1.0"', replaces: { kind: 'all' }, replay_window: { from: '2026-05-01T00:00:00Z', to: '2026-05-22T00:00:00Z' } });
+
+        const sent = [0, 1, 2, 3].map((i) => callBody(fetchFn, i) as Record<string, unknown>);
+        expect(sent.map((body) => body['replaces'])).toEqual([{ kind: 'only', only: ['entities', 'roles'] }, { kind: 'all' }, { kind: 'only', only: ['flows'] }, { kind: 'all' }]);
+        expect(sent.some((body) => Object.prototype.hasOwnProperty.call(body, 'mode'))).toBe(false);
+    });
+
+    it('names the roots a request may replace, `metadata` and `identity` among them', () => {
+        expect(SPEC_REPLACEABLE_ROOTS).toEqual(expect.arrayContaining(['metadata', 'entities', 'roles', 'authorization', 'identity']));
+        expect(new Set(SPEC_REPLACEABLE_ROOTS).size).toBe(SPEC_REPLACEABLE_ROOTS.length);
     });
 });
 
@@ -63,6 +162,7 @@ describe('contract.spec.dryRun', () => {
         const { zarel, fetchFn } = makeClient();
         const body = {
             proposed_spec: 'name: tenant\n',
+            replaces: { kind: 'only' as const, only: ['entities' as const] },
             replay_window: { from: '2026-05-01T00:00:00Z', to: '2026-05-22T00:00:00Z' },
         };
         await zarel.contract.spec.dryRun.submit(body);
@@ -80,37 +180,6 @@ describe('contract.spec.dryRun', () => {
         await zarel.contract.spec.dryRun.cancel('rep-1');
         expect(callMethod(fetchFn)).toBe('DELETE');
         expect(callUrl(fetchFn)).toContain('/contract/spec/dry-run/rep-1');
-    });
-});
-
-describe('contract.skills CRUD', () => {
-    it.each([
-        ['list', 'GET', '/contract/skills'],
-        ['get', 'GET', '/contract/skills/foo'],
-        ['create', 'POST', '/contract/skills'],
-        ['put', 'PUT', '/contract/skills/foo'],
-        ['patch', 'PATCH', '/contract/skills/foo'],
-        ['delete', 'DELETE', '/contract/skills/foo'],
-    ] as const)('%s() → %s %s', async (verb, method, path) => {
-        const { zarel, fetchFn } = makeClient();
-        const ns = zarel.contract.skills;
-        switch (verb) {
-        case 'list': await ns.list(); break;
-        case 'get': await ns.get('foo'); break;
-        // The create body is derived from the published schema, so a skill needs the
-        // properties the schema requires. So does a `put`, which takes the same body;
-        // a `patch` needs one member to change.
-        case 'create': await ns.create({
-            name: 'foo', version: '1.0.0', intent_triggers: ['t'], required_entities: ['orders'],
-        }); break;
-        case 'put': await ns.put('foo', {
-            name: 'foo', version: '1.0.0', intent_triggers: ['t'], required_entities: ['orders'],
-        }); break;
-        case 'patch': await ns.patch('foo', { version: '1.0.1' }); break;
-        case 'delete': await ns.delete('foo'); break;
-        }
-        expect(callMethod(fetchFn)).toBe(method);
-        expect(callUrl(fetchFn)).toContain(path);
     });
 });
 
@@ -216,18 +285,10 @@ describe('contract-section collections', () => {
         expect(callMethod(fetchFn, 3)).toBe('PUT');
         // Not `{ description: 'd' }`: an allowed tool has no `description` property, and the
         // typed body refuses it.
-        await at.patch('list_tickets', { phases: { intake: true } });
+        await at.patch('list_tickets', { is_active: false });
         expect(callMethod(fetchFn, 4)).toBe('PATCH');
         await at.delete('list_tickets');
         expect(callMethod(fetchFn, 5)).toBe('DELETE');
-    });
-
-    it('processModel.phases CRUD → /contract/process-model/phases*', async () => {
-        const { zarel, fetchFn } = makeClient();
-        await zarel.contract.processModel.phases.list();
-        expect(callUrl(fetchFn, 0)).toContain('/contract/process-model/phases');
-        await zarel.contract.processModel.phases.get('intake');
-        expect(callUrl(fetchFn, 1)).toContain('/contract/process-model/phases/intake');
     });
 
     it('metadata composite → /contract/metadata get/put/patch', async () => {
@@ -248,17 +309,15 @@ describe('contract-section collections', () => {
     // server refuses by name at runtime; the type is what stops the call being written.
     it('the treatment write body cannot name a child resource, and metadata cannot name a label', () => {
         const { zarel } = makeClient();
-        // @ts-expect-error `vocabulary` belongs to /contract/treatment/vocabulary
-        void (() => zarel.contract.treatment.put({ vocabulary: [] }));
         // @ts-expect-error `profiles` belongs to /contract/treatment/profiles
-        void (() => zarel.contract.treatment.put({ profiles: [] }));
+        void ((): Promise<unknown> => zarel.contract.treatment.put({ profiles: [] }));
         // @ts-expect-error `rails` belongs to /contract/treatment/rails
-        void (() => zarel.contract.treatment.patch({ rails: {} }));
+        void ((): Promise<unknown> => zarel.contract.treatment.patch({ rails: {} }));
         // @ts-expect-error `label` is written by a contract publish, not here
-        void (() => zarel.contract.metadata.put({ label: 'Acme' }));
+        void ((): Promise<unknown> => zarel.contract.metadata.put({ label: 'Acme' }));
         // …and the shapes that ARE legal still compile.
-        void (() => zarel.contract.treatment.put({ persona: 'helpful' }));
-        void (() => zarel.contract.treatment.rails.put({ safety: { strip_ambiguous_language: true } }));
+        void ((): Promise<unknown> => zarel.contract.treatment.put({ persona: 'helpful' }));
+        void ((): Promise<unknown> => zarel.contract.treatment.rails.put({ safety: { require_structured_for_machine_audience: true } }));
     });
 
     // A REPLACE body and a MERGE-PATCH body are different types, and the pair below is
@@ -267,12 +326,12 @@ describe('contract-section collections', () => {
     // gone.
     it('the treatment patch body admits the `null` removal and the replace body does not', () => {
         const { zarel } = makeClient();
-        void (() => zarel.contract.treatment.patch({ persona: null }));
-        void (() => zarel.contract.treatment.rails.patch({ safety: null }));
+        void ((): Promise<unknown> => zarel.contract.treatment.patch({ persona: null }));
+        void ((): Promise<unknown> => zarel.contract.treatment.rails.patch({ safety: null }));
         // @ts-expect-error a replace carries the whole document; `null` is not one of its values
-        void (() => zarel.contract.treatment.put({ persona: null }));
+        void ((): Promise<unknown> => zarel.contract.treatment.put({ persona: null }));
         // @ts-expect-error same, one resource down
-        void (() => zarel.contract.treatment.rails.put({ safety: null }));
+        void ((): Promise<unknown> => zarel.contract.treatment.rails.put({ safety: null }));
     });
 
     // The same pins for the three typed singleton bodies. Without them the typing is
@@ -280,20 +339,16 @@ describe('contract-section collections', () => {
     it('the singleton write bodies cannot name a catalog, a collection, or a misspelled key', () => {
         const { zarel } = makeClient();
         // @ts-expect-error `services` is the catalog, written by a contract publish
-        void (() => zarel.contract.llm.put({ services: [] }));
+        void ((): Promise<unknown> => zarel.contract.llm.put({ services: [] }));
         // @ts-expect-error `provider` belongs to a `services[]` entry, not the singleton
-        void (() => zarel.contract.llm.put({ provider: 'gemini' }));
-        // @ts-expect-error `phases` belongs to /contract/process-model/phases
-        void (() => zarel.contract.processModel.put({ phases: [] }));
+        void ((): Promise<unknown> => zarel.contract.llm.put({ provider: 'gemini' }));
         // @ts-expect-error a typo is a key the body does not declare
-        void (() => zarel.contract.timezone.put({ timzone: 'UTC' }));
+        void ((): Promise<unknown> => zarel.contract.timezone.put({ timzone: 'UTC' }));
         // …and the shapes that ARE legal still compile, including the two a PATCH adds: nothing
         // is required, and `null` is the RFC 7396 removal.
-        void (() => zarel.contract.llm.put({ temperature: 0.4 }));
-        void (() => zarel.contract.llm.patch({ temperature: null }));
-        void (() => zarel.contract.processModel.put({ default_phase: 'intake' }));
-        void (() => zarel.contract.processModel.patch({}));
-        void (() => zarel.contract.timezone.put({ timezone: 'Europe/Madrid' }));
+        void ((): Promise<unknown> => zarel.contract.llm.put({ confidence_threshold: 0.4 }));
+        void ((): Promise<unknown> => zarel.contract.llm.patch({ confidence_threshold: null }));
+        void ((): Promise<unknown> => zarel.contract.timezone.put({ timezone: 'Europe/Madrid' }));
     });
 });
 
@@ -316,22 +371,16 @@ interface SingletonRow {
 }
 
 describe('singleton documents', () => {
-    // Each body is a document its own route accepts. `/contract/treatment` and
-    // `/contract/events/delivery` are still `Record<string, unknown>` on the SDK side, so theirs
-    // is only what the server accepts — which is the point: this loop must not pin a call the
-    // surface refuses, and for the two that ARE typed the compiler now says so.
+    // Each body is a document its own route accepts. `/contract/treatment` is still
+    // `Record<string, unknown>` on the SDK side, so its body is only what the server accepts —
+    // which is the point: this loop must not pin a call the surface refuses, and for the two
+    // that ARE typed the compiler now says so.
     const rows: readonly SingletonRow[] = [
-        {
-            path: '/contract/process-model',
-            get: (z) => z.contract.processModel.get(),
-            put: (z) => z.contract.processModel.put({ default_phase: 'intake' }),
-            patch: (z) => z.contract.processModel.patch({ default_phase: 'triage' }),
-        },
         {
             path: '/contract/llm',
             get: (z) => z.contract.llm.get(),
-            put: (z) => z.contract.llm.put({ temperature: 0.4 }),
-            patch: (z) => z.contract.llm.patch({ temperature: null }),
+            put: (z) => z.contract.llm.put({ confidence_threshold: 0.4 }),
+            patch: (z) => z.contract.llm.patch({ confidence_threshold: null }),
         },
         {
             path: '/contract/treatment',
@@ -342,14 +391,8 @@ describe('singleton documents', () => {
         {
             path: '/contract/treatment/rails',
             get: (z) => z.contract.treatment.rails.get(),
-            put: (z) => z.contract.treatment.rails.put({ safety: { strip_ambiguous_language: true } }),
+            put: (z) => z.contract.treatment.rails.put({ safety: { require_structured_for_machine_audience: true } }),
             patch: (z) => z.contract.treatment.rails.patch({ safety: null }),
-        },
-        {
-            path: '/contract/events/delivery',
-            get: (z) => z.contract.events.delivery.get(),
-            put: (z) => z.contract.events.delivery.put({ mode: 'webhook' }),
-            patch: (z) => z.contract.events.delivery.patch({ mode: 'webhook' }),
         },
     ];
 
@@ -367,4 +410,28 @@ describe('singleton documents', () => {
             expect(callUrl(fetchFn, 2)).toContain(row.path);
         });
     }
+});
+
+describe('contract.labels', () => {
+    it('reaches one label row at its published path and method, with or without a sub-name', async () => {
+        const { zarel, fetchFn } = makeClient();
+        await zarel.contract.labels.get({ locale: 'es', elementType: 'entity', elementName: 'ticket' });
+        await zarel.contract.labels.get({ locale: 'es', elementType: 'field', elementName: 'status', subName: 'open' });
+        await zarel.contract.labels.set({ locale: 'es', elementType: 'entity', elementName: 'ticket' }, { label: 'Ticket', aliases: ['caso'] });
+        await zarel.contract.labels.set({ locale: 'es', elementType: 'field', elementName: 'status', subName: 'open' }, { label: 'Abierto' });
+        const calls = fetchFn.mock.calls.map((_c, i) => [callMethod(fetchFn, i), new URL(callUrl(fetchFn, i)).pathname]);
+        expect(calls).toEqual([
+            ['GET', '/v1/contract/labels/es/entity/ticket'],
+            ['GET', '/v1/contract/labels/es/field/status/open'],
+            ['PUT', '/v1/contract/labels/es/entity/ticket'],
+            ['PUT', '/v1/contract/labels/es/field/status/open'],
+        ]);
+        expect(callBody(fetchFn, 2)).toEqual({ label: 'Ticket', aliases: ['caso'] });
+    });
+
+    it('refuses a body that names a key the row does not carry', () => {
+        const { zarel } = makeClient();
+        // @ts-expect-error a typo is a key the body does not declare
+        void ((): Promise<unknown> => zarel.contract.labels.set({ locale: 'es', elementType: 'field', elementName: 'status' }, { lable: 'x' }));
+    });
 });

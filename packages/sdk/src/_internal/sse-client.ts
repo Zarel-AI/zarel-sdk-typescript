@@ -222,6 +222,7 @@ export function runEventStream(deps: StreamLoopDeps): EventStreamHandle {
                 });
                 if (closed) return;
                 // Body ended (server EOF / read error) → transient.
+                if (reconnectEnabled) handlers.onDrop?.();
             }
             // transient (or open-then-EOF): reconnect unless disabled.
             if (!reconnectEnabled) return;

@@ -38,15 +38,8 @@ describe('no envelope-unwrap on the MCP path', () => {
     });
 });
 
-describe('zero runtime deps; no MCP/SSE/validation import', () => {
-    it('the SDK package declares no runtime dependencies', () => {
-        const pkg = JSON.parse(readFileSync(join(SRC, '..', 'package.json'), 'utf8')) as {
-            dependencies?: Record<string, string>;
-        };
-        const deps = pkg.dependencies ?? {};
-        expect(Object.keys(deps)).toHaveLength(0);
-    });
-
+// That the SDK package declares no runtime dependencies is `zero-runtime-deps.test.ts`'s.
+describe('no MCP/SSE/validation import', () => {
     it('the new MCP source files import no @modelcontextprotocol/eventsource/zod', () => {
         // Match actual import specifiers, not comment mentions (the files document
         // that they deliberately do NOT depend on @modelcontextprotocol/sdk).

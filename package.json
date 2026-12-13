@@ -1,0 +1,9 @@
+{
+    "name": "zarel-sdk-typescript",
+    "private": true,
+    "description": "The root of the zarel-sdk-typescript repository: one npm workspace over packages/, so a package that depends on a sibling not yet on npm resolves it here.",
+    "license": "MIT",
+    "workspaces": [
+        "packages/*"
+    ]
+}

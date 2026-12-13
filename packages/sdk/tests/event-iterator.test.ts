@@ -27,7 +27,7 @@ function fakeStream(): FakeStream {
         open: (h, o): EventStreamHandle => {
             handlers = h;
             opts = o;
-            return { close: () => { closes += 1; } };
+            return { close: (): void => { closes += 1; } };
         },
         push: (event): void => handlers?.onEvent?.(event),
         fail: (error) => handlers?.onError?.(error),

@@ -31,12 +31,12 @@ export type FlowEvent = FlowEventPayload;
  * The persisted flow-event vocabulary, as a union.
  *
  * Derived from the runtime API's OpenAPI enum, not copied by hand: the SDK is
- * dependency-free and does not import `@zarel-ai/contract`, where the vocabulary
+ * dependency-free and does not import `@zarel-ai/contract-model`, where the vocabulary
  * is defined.
  */
 export type FlowEventKind = FlowEventKindPayload;
 
-/** A suspended flow's resumption point. The `id` is the capability token. */
+/** A suspended flow's resumption point, resolved under a runtime token. */
 export type FlowCallback = FlowCallbackPayload;
 
 /**

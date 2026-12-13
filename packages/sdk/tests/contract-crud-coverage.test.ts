@@ -9,6 +9,11 @@
 
 import { Zarel } from '../src/client';
 
+// The sub-resource classes are not exported, so their types are read off the factories that build them.
+type FieldTransitions = ReturnType<ReturnType<Zarel['contract']['entities']['fields']>['transitions']>;
+type FlowSteps = ReturnType<Zarel['contract']['flows']['steps']>;
+type FlowOnCompletion = ReturnType<Zarel['contract']['flows']['onCompletion']>;
+
 type MockFetch = jest.Mock<Promise<Response>, [input: string | URL | Request, init?: RequestInit]>;
 
 function okFetch(): MockFetch {
@@ -44,10 +49,13 @@ function zarel(f: MockFetch): Zarel {
  * `field_type` must be a canonical field type (`ContractFieldTypeName`); anything else, such as
  * `'text'`, is refused with 400.
  */
-const ENTITY_REPLACE = { display_field: null, semantic_triggers: null, tool_hints: null, checks: null, default_sort: null };
+const ENTITY_REPLACE = {
+    display_field: null, semantic_triggers: null, tool_hints: null, checks: null, default_sort: null,
+    data_subject: false, subject_field: null, sync: null, seed_owned: false,
+};
 const FIELD_REPLACE = {
     is_required: false, default_value: null, config: null, options: null, references: null,
-    display_field: null, constraints: null, compute: null, transitions: [], binding: null, position: 0,
+    display_field: null, constraints: null, compute: null, transitions: [], binding: null, model_visibility: null, position: 0,
 };
 
 describe('contract-coverage audit — 24 contract operations', () => {
@@ -75,38 +83,38 @@ describe('contract-coverage audit — 24 contract operations', () => {
     });
 
     describe('field transitions — entities.fields(e).transitions(field).*', () => {
-        const tx = (f: MockFetch) => zarel(f).contract.entities.fields('orders').transitions('status');
+        const tx = (f: MockFetch): FieldTransitions => zarel(f).contract.entities.fields('orders').transitions('status');
         it('list → GET …/transitions', async () => {
             const f = okFetch();
             await tx(f).list();
             expect(call(f)).toMatchObject({ method: 'GET', path: '/v1/contract/entities/orders/fields/status/transitions' });
         });
-        it('get(from,to) → GET …/transitions/{from}/{to}', async () => {
+        it('get(name) → GET …/transitions/{name}', async () => {
             const f = okFetch();
-            await tx(f).get('open', 'closed');
-            expect(call(f)).toMatchObject({ method: 'GET', path: '/v1/contract/entities/orders/fields/status/transitions/open/closed' });
+            await tx(f).get('open->closed');
+            expect(call(f)).toMatchObject({ method: 'GET', path: '/v1/contract/entities/orders/fields/status/transitions/open-%3Eclosed' });
         });
         it('create → POST …/transitions', async () => {
             const f = okFetch();
-            await tx(f).create({ from: 'open', to: 'closed' });
+            await tx(f).create({ name: 'open->closed' });
             expect(call(f)).toMatchObject({ method: 'POST', path: '/v1/contract/entities/orders/fields/status/transitions' });
         });
-        it('put(from,to) → PUT …/transitions/{from}/{to}', async () => {
+        it('put(name) → PUT …/transitions/{name}', async () => {
             const f = okFetch();
-            // `role` is not a transition property; the body type is derived from the published
+            // The body type is derived from the published
             // transition schema.
-            await tx(f).put('open', 'closed', { allowed_roles: ['clerk'] });
-            expect(call(f)).toMatchObject({ method: 'PUT', path: '/v1/contract/entities/orders/fields/status/transitions/open/closed' });
+            await tx(f).put('open->closed', { requires_reason: true });
+            expect(call(f)).toMatchObject({ method: 'PUT', path: '/v1/contract/entities/orders/fields/status/transitions/open-%3Eclosed' });
         });
-        it('patch(from,to) → PATCH …/transitions/{from}/{to}', async () => {
+        it('patch(name) → PATCH …/transitions/{name}', async () => {
             const f = okFetch();
-            await tx(f).patch('open', 'closed', { allowed_roles: ['auditor'] });
-            expect(call(f)).toMatchObject({ method: 'PATCH', path: '/v1/contract/entities/orders/fields/status/transitions/open/closed' });
+            await tx(f).patch('open->closed', { requires_reason: false });
+            expect(call(f)).toMatchObject({ method: 'PATCH', path: '/v1/contract/entities/orders/fields/status/transitions/open-%3Eclosed' });
         });
-        it('delete(from,to) → DELETE …/transitions/{from}/{to}', async () => {
+        it('delete(name) → DELETE …/transitions/{name}', async () => {
             const f = okFetch();
-            await tx(f).delete('open', 'closed');
-            expect(call(f)).toMatchObject({ method: 'DELETE', path: '/v1/contract/entities/orders/fields/status/transitions/open/closed' });
+            await tx(f).delete('open->closed');
+            expect(call(f)).toMatchObject({ method: 'DELETE', path: '/v1/contract/entities/orders/fields/status/transitions/open-%3Eclosed' });
         });
     });
 
@@ -118,7 +126,7 @@ describe('contract-coverage audit — 24 contract operations', () => {
             await zarel(f).contract.flows.patch('intake', { trigger: { type: 'headless' } });
             expect(call(f)).toMatchObject({ method: 'PATCH', path: '/v1/contract/flows/intake' });
         });
-        const steps = (f: MockFetch) => zarel(f).contract.flows.steps('intake');
+        const steps = (f: MockFetch): FlowSteps => zarel(f).contract.flows.steps('intake');
         it('steps.list → GET …/steps', async () => {
             const f = okFetch();
             await steps(f).list();
@@ -131,7 +139,7 @@ describe('contract-coverage audit — 24 contract operations', () => {
         });
         it('steps.create → POST …/steps', async () => {
             const f = okFetch();
-            await steps(f).create({ name: 'collect', capability: 'collect_data', position: 0 });
+            await steps(f).create({ name: 'collect', capability: 'collect_data', position: 0, input: {} });
             expect(call(f)).toMatchObject({ method: 'POST', path: '/v1/contract/flows/intake/steps' });
         });
         it('steps.put → PUT …/steps/{name}', async () => {
@@ -153,7 +161,7 @@ describe('contract-coverage audit — 24 contract operations', () => {
     });
 
     describe('flow on-completion — segment is on-completion (hyphen)', () => {
-        const oc = (f: MockFetch) => zarel(f).contract.flows.onCompletion('intake');
+        const oc = (f: MockFetch): FlowOnCompletion => zarel(f).contract.flows.onCompletion('intake');
         it('list → GET …/on-completion', async () => {
             const f = okFetch();
             await oc(f).list();

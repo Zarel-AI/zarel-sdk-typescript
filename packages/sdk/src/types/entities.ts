@@ -59,7 +59,7 @@ export type ContractEntityFieldList = EntityFieldListPayload;
 export type ContractEntityRecord = EntityRecordPayload;
 /** A field as every MUTATION answers it — the stored definition, `i18n` hydrated. */
 export type ContractEntityFieldRecord = EntityFieldRecordPayload;
-/** One transition edge, as the `/transitions*` routes answer it. */
+/** One transition, as the `/transitions*` routes answer it. */
 export type ContractFieldTransition = FieldTransitionPayload;
 
 /** `POST /contract/entities`. */

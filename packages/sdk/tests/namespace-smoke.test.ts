@@ -82,12 +82,9 @@ describe('namespace surface', () => {
         // (no admin/singletons levels).
         expect(typeof zarel.contract.capabilities.list).toBe('function');
         expect(typeof zarel.contract.metadata.get).toBe('function');
-        expect(typeof zarel.contract.processModel.get).toBe('function');
-        expect(typeof zarel.contract.processModel.phases.list).toBe('function');
         expect(typeof zarel.contract.events.rules.list).toBe('function');
         expect(typeof zarel.contract.llm.get).toBe('function');
         expect(typeof zarel.contract.mcpServers.list).toBe('function');
-        expect(typeof zarel.contract.events.delivery.get).toBe('function');
     });
 
     it('throws ZarelAuthError with code "runtime_token_missing" when runtimeToken is absent', async () => {
@@ -130,7 +127,7 @@ describe('namespace surface', () => {
         expect(err).toBeInstanceOf(ZarelAuthError);
     });
 
-    it('targets the runtime host derived from tenant slug', async () => {
+    it('targets the runtime host derived from tenant name', async () => {
         const fetchFn = noopFetch();
         const zarel = new Zarel({
             tenant: 'acme',
@@ -143,7 +140,7 @@ describe('namespace surface', () => {
         expect(url).not.toContain('admin');
     });
 
-    it('targets the contract host derived from tenant slug', async () => {
+    it('targets the contract host derived from tenant name', async () => {
         const fetchFn = noopFetch();
         const zarel = new Zarel({
             tenant: 'acme',

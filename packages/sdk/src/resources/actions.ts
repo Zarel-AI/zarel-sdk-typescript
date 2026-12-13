@@ -2,10 +2,9 @@
 // Copyright 2026 Nicolas Moreno
 import type { FetchClient } from '../_internal/fetch-client';
 import { confirmationHeaders } from '../_internal/confirmation';
-import type { ActionDispatchParams, ActionDispatchSuccessResponse } from '../types/actions';
-import type { ConfirmationRetryOptions } from '../types/confirmation';
+import type { ActionDispatchOptions, ActionDispatchParams, ActionDispatchSuccessResponse } from '../types/actions';
 
-export type { ActionDispatchParams, ActionDispatchSuccessResponse };
+export type { ActionDispatchOptions, ActionDispatchParams, ActionDispatchSuccessResponse };
 
 /**
  * Dispatch surface for YAML-declared `action.<name>` intents.
@@ -19,6 +18,8 @@ export type { ActionDispatchParams, ActionDispatchSuccessResponse };
  *   `action_unauthorized`    (403) — user lacks underlying (entity, verb) capability
  *   `precondition_failed`    (422) — YAML preconditions evaluated false
  *   `validation_error`       (400) — payload schema mismatch
+ *   `idempotency_key_invalid` (400) — `options.idempotencyKey` is not 64 lowercase hex characters
+ *   `invalid_body`           (400) — the body names a field the dispatch does not take
  *   `confirmation_required`  (409) — a `confirm` guard paused the write; the
  *                                    error carries `confirmation`
  */
@@ -35,15 +36,11 @@ export class ActionsResource {
     async dispatch(
         actionName: string,
         params?: ActionDispatchParams,
-        options?: ConfirmationRetryOptions,
+        options?: ActionDispatchOptions,
     ): Promise<ActionDispatchSuccessResponse> {
         const body: Record<string, unknown> = {};
         if (params?.record_id !== undefined) body.record_id = params.record_id;
-        // `notes` is not in the published schema and is ignored by the runtime;
-        // still forwarded for the react confirm dialog.
-        if (params?.notes !== undefined) body.notes = params.notes;
         if (params?.payload !== undefined) body.payload = params.payload;
-        if (params?.idempotency_key !== undefined) body.idempotency_key = params.idempotency_key;
 
         // The dispatch response carries `resolved_via_action` ALONGSIDE the
         // {success,data} envelope, so opt out of the transport unwrap and
@@ -51,7 +48,14 @@ export class ActionsResource {
         return await this.client.post<ActionDispatchSuccessResponse>(
             `/runtime/actions/${encodeURIComponent(actionName)}`,
             body,
-            { operationId: 'dispatchAction', headers: confirmationHeaders(options?.confirmationToken) },
+            {
+                operationId: 'dispatchAction',
+                headers: {
+                    ...confirmationHeaders(options?.confirmationToken),
+                    // Absent, the transport mints the key, and keeps it for every attempt of this call.
+                    ...(options?.idempotencyKey !== undefined ? { 'Idempotency-Key': options.idempotencyKey } : {}),
+                },
+            },
         );
     }
 }

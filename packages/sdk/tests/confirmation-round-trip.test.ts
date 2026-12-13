@@ -11,6 +11,7 @@
  */
 import { FetchClient } from '../src/_internal/fetch-client';
 import { parseConfirmationChallenge } from '../src/_internal/confirmation';
+import { apiErrorOf } from '../src/_internal/error-body';
 import { ActionsResource } from '../src/resources/actions';
 import { RecordsResource } from '../src/resources/records';
 import { ZarelAPIError } from '../src/errors';
@@ -151,5 +152,15 @@ describe('parseConfirmationChallenge fails closed', () => {
         // A nameless guard cannot be matched or audited; a prompt-less one is
         // still shown, because the name is what makes it auditable.
         expect(parsed?.guards).toEqual([{ name: 'confirm_delete', prompt: 'Confirm "confirm_delete"' }]);
+    });
+});
+
+describe('a key\'s held write surfaces as `pendingDecision`, with no challenge', () => {
+    it('reads `error.pending_decision` off a 409 pending_person_decision', () => {
+        const pending = { id: '0b7e1c1e-6c55-4a4e-9a3e-2b0f6c1d9e10', prompt: 'Delete?', guards: [{ name: 'confirm_environment_deletion', prompt: 'Delete?' }], expires_at: '2026-11-05T19:20:00.000Z' };
+        const err = apiErrorOf(409, { error: { type: 'conflict', code: 'pending_person_decision', message: 'held', pending_decision: pending } }, { message: 'x', requestId: undefined }, new Set(['error']));
+        expect(err.code).toBe('pending_person_decision');
+        expect(err.pendingDecision).toEqual(pending);
+        expect(err.confirmation).toBeUndefined();
     });
 });

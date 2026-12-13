@@ -1,0 +1,15 @@
+{
+    // The program tsup bundles from: the private package this one inlines is read as SOURCE, so the declaration bundle inlines its
+    // types (a symlinked package's `dist` resolves outside `node_modules` and the declaration bundler leaves it as an import).
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "rootDir": "..",
+        "baseUrl": ".",
+        "paths": {
+            "@zarel-ai/wire/tenant-host": ["../wire/src/tenant-host.ts"],
+            "@zarel-ai/wire/webhook-signature": ["../wire/src/webhook-signature.ts"]
+        }
+    }
+}

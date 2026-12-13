@@ -72,22 +72,24 @@ export class EmbeddingCredentialsResource {
      * `serviceName` is the `embeddings.services[].name` the contract declares;
      * the server resolves its provider and validates `input` against that
      * provider's schema, so the blob shape follows the DECLARATION, not the path.
+     *
+     * `null` when a retry of this request under its `Idempotency-Key` finds the credential the first attempt set already removed.
      */
-    async put(serviceName: string, input: EmbeddingCredentialPutInput): Promise<EmbeddingCredentialResponse> {
+    async put(serviceName: string, input: EmbeddingCredentialPutInput): Promise<EmbeddingCredentialResponse | null> {
         const body: Record<string, unknown> = { ...input };
         // Mirror the LLM resource's apiKey casing (wire field is `baseURL`).
         if ('baseUrl' in input && input.baseUrl !== undefined) {
             delete body.baseUrl;
             body.baseURL = input.baseUrl;
         }
-        return await this.client.put<EmbeddingCredentialResponse>(
+        return await this.client.put<EmbeddingCredentialResponse | null>(
             `/runtime/embedding-credentials/${encodeURIComponent(serviceName)}`,
             body,
             { operationId: 'setEmbeddingCredential' },
         );
     }
 
-    /** Remove a declared service's credential (soft-delete + sensitive wipe). */
+    /** Remove a declared service's credential (its secret is wiped). */
     async delete(serviceName: string): Promise<void> {
         await this.client.del(`/runtime/embedding-credentials/${encodeURIComponent(serviceName)}`, { operationId: 'deleteEmbeddingCredential' });
     }

@@ -20,7 +20,7 @@ function okFetch(): MockFetch {
 }
 
 describe('runtime namespace — host derivation', () => {
-    it('records.list with tenant slug targets https://{tenant}.zarel.ai/v1/runtime/records/{entity}', async () => {
+    it('records.list with tenant name targets https://{tenant}.zarel.ai/v1/runtime/records/{entity}', async () => {
         const fetchFn = okFetch();
         const zarel = new Zarel({ tenant: 'acme', runtimeToken: 'rt', fetch: fetchFn });
         await zarel.runtime.records.list('orders');

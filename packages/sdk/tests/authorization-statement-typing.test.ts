@@ -30,28 +30,36 @@
  */
 import { Zarel } from '../src/client';
 import { grantQualifiers } from '../src';
-import type { AuthorizationStatement, AuthorizationGrantCreate } from '../src';
+import type { AuthorizationQualifiers, AuthorizationStatement, AuthorizationGrantCreate } from '../src';
 
 describe('the grant statement vocabulary is a closed set at the call site', () => {
-    it('an action outside every family does not compile, bare or as a key', () => {
-        // @ts-expect-error `delete_everything` is in no family's action vocabulary
+    it('an action is always a map: a bare string does not compile, and neither does an action outside every family', () => {
+        // @ts-expect-error a statement is a map from its action to its qualifiers, never a bare string
         const bogusBare: AuthorizationStatement = 'delete_everything';
         // @ts-expect-error the attenuated form is keyed by the action enum, not by any string
         const bogusKey: AuthorizationStatement = { delete_everythig: {} };
         // …and the real ones still compile, which is what stops this clause passing on a type
         // that admits nothing.
-        const bare: AuthorizationStatement = 'read';
-        const attenuated: AuthorizationStatement = { update: { fields: ['status'] } };
+        const bare: AuthorizationStatement = { read: { fields: { kind: 'all' } } };
+        const attenuated: AuthorizationStatement = { update: { fields: { kind: 'only', only: [{ field: 'status', transitions: { kind: 'all' } }] } } };
         const scoped: AuthorizationStatement = { use: { scope: ['runtime'] } };
         expect([bogusBare, bogusKey, bare, attenuated, scoped]).toHaveLength(5);
     });
 
+    it('an external MCP tool grant is `execute`, and takes no qualifier', () => {
+        // The `mcp` family is in the union, so the Dashboard's grant writes compile for it.
+        const keyed: AuthorizationStatement = { execute: {} };
+        // @ts-expect-error `execute` takes no qualifier: its bag is empty
+        const qualified: AuthorizationStatement = { execute: { when: { requires_mfa: true } } };
+        expect([keyed, qualified]).toHaveLength(2);
+    });
+
     it('a qualifier value of the wrong shape does not compile', () => {
         // Four qualifier values of the wrong shape. Every one is unspellable.
-        // @ts-expect-error `fields` is a string array, not a bare string
+        // @ts-expect-error `fields` is a selector, not a bare string
         const stringFields: AuthorizationStatement = { update: { fields: 'oops' } };
-        // @ts-expect-error `fields` members are strings, not numbers
-        const numberFields: AuthorizationStatement = { update: { fields: [1, 2] } };
+        // @ts-expect-error `fields` entries name a string field, not a number
+        const numberFields: AuthorizationStatement = { update: { fields: { kind: 'only', only: [{ field: 1 }, { field: 2 }] } } };
         // @ts-expect-error `scope` is a closed two-member plane enum
         const badScope: AuthorizationStatement = { use: { scope: ['nope'] } };
         // @ts-expect-error `scope` is an array, not a bare plane
@@ -75,8 +83,8 @@ describe('the grant statement vocabulary is a closed set at the call site', () =
      * this clause asserts that it compiles.
      */
     it('the create pairing compiles, and it is the DOCUMENT that refuses it', () => {
-        const mismatched: AuthorizationGrantCreate = { on: 'entities', actions: ['create'] };
-        const wellFormed: AuthorizationGrantCreate = { on: 'records/orders', actions: ['create'] };
+        const mismatched: AuthorizationGrantCreate = { on: 'entities', actions: [{ create: { fields: { kind: 'all' } } }] };
+        const wellFormed: AuthorizationGrantCreate = { on: 'records/orders', actions: [{ create: { fields: { kind: 'all' } } }] };
         expect([mismatched, wellFormed]).toHaveLength(2);
     });
 
@@ -92,8 +100,7 @@ describe('the grant statement vocabulary is a closed set at the call site', () =
      * off an `any` would satisfy the first half and nothing else).
      */
     it('grantQualifiers reads the single key\'s bag, typed, for every family', () => {
-        expect(grantQualifiers('read')).toBeUndefined();
-        expect(grantQualifiers({ update: { fields: ['status'] } })).toEqual({ fields: ['status'] });
+        expect(grantQualifiers({ update: { fields: { kind: 'only', only: [{ field: 'status', transitions: { kind: 'all' } }] } } })).toEqual({ fields: { kind: 'only', only: [{ field: 'status', transitions: { kind: 'all' } }] } });
         expect(grantQualifiers({ use: { scope: ['runtime'] } })).toEqual({ scope: ['runtime'] });
         expect(grantQualifiers({ read: {} })).toEqual({});
 
@@ -102,11 +109,27 @@ describe('the grant statement vocabulary is a closed set at the call site', () =
         // annotations were dropped. `@ts-expect-error` is what proves the type is closed.
         const scope: ReadonlyArray<'contract' | 'runtime'> | undefined =
             grantQualifiers({ use: { scope: ['contract'] } })?.scope;
-        const fields: ReadonlyArray<string> | undefined =
-            grantQualifiers({ update: { fields: ['a'] } })?.fields;
-        expect({ scope, fields }).toEqual({ scope: ['contract'], fields: ['a'] });
+        const fields: AuthorizationQualifiers['fields'] =
+            grantQualifiers({ update: { fields: { kind: 'only', only: [{ field: 'a', transitions: { kind: 'all' } }] } } })?.fields;
+        expect({ scope, fields }).toEqual({ scope: ['contract'], fields: { kind: 'only', only: [{ field: 'a', transitions: { kind: 'all' } }] } });
         // @ts-expect-error `zz_not_a_qualifier` is in no family's qualifier vocabulary
         void grantQualifiers({ read: {} })?.zz_not_a_qualifier;
+    });
+
+    it('a system statement compiles, and its bounds read typed', () => {
+        const published: AuthorizationStatement[] = [{ read_checkpoints: {} }, { read_coverage: {} }];
+        const bounded: AuthorizationStatement = { view_traces: { conditions: { llm_providers: ['anthropic'] } } };
+        // A records grant's `when` names a boolean field of the record, a system grant's bounds are its own key, `conditions`.
+        const conditions = grantQualifiers(bounded)?.conditions;
+        const providers: ReadonlyArray<string> | undefined = conditions?.llm_providers;
+        // Every family's bag inhabits the read type, the system one included.
+        const systemBag: AuthorizationQualifiers = { conditions: { llm_providers: ['anthropic'] } };
+        expect({ published, providers, systemBag }).toEqual({
+            published: [{ read_checkpoints: {} }, { read_coverage: {} }], providers: ['anthropic'], systemBag: { conditions: { llm_providers: ['anthropic'] } },
+        });
+        // @ts-expect-error a system grant's `conditions` admit the two provider keys and nothing else
+        const unknownKey: AuthorizationStatement = { view_traces: { conditions: { zz_region: ['eu'] } } };
+        expect(unknownKey).toBeDefined();
     });
 
     it('the narrowed types still drive a real call', async () => {
@@ -115,12 +138,12 @@ describe('the grant statement vocabulary is a closed set at the call site', () =
         const fetchFn = jest.fn<Promise<Response>, [string | URL | Request, RequestInit?]>()
             .mockResolvedValue({
                 ok: true, status: 200, headers: new Headers(),
-                json: () => Promise.resolve({ success: true, data: { on: 'records/orders', actions: ['read'] } }),
+                json: () => Promise.resolve({ success: true, data: { on: 'records/orders', actions: [{ read: { fields: { kind: 'all' } } }] } }),
             } as Response);
         const zarel = new Zarel({ tenant: 'acme', contractToken: 'ct', fetch: fetchFn });
         const grant = await zarel.contract.authorization.put('support', 'records/orders', [
-            { update: { fields: ['status'] } },
-        ]);
-        expect(grant).toEqual({ on: 'records/orders', actions: ['read'] });
+            { update: { fields: { kind: 'only', only: [{ field: 'status', transitions: { kind: 'all' } }] } } },
+        ], 'v1');
+        expect(grant).toEqual({ on: 'records/orders', actions: [{ read: { fields: { kind: 'all' } } }] });
     });
 });

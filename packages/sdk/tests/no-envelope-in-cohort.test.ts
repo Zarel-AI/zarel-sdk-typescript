@@ -2,7 +2,7 @@
 // Copyright 2026 Nicolas Moreno
 // No typed-cohort resource method declares `Promise<unknown>`
 // or a `{ success, data }` envelope return. Guards against re-drift on the
-// typed surface (the cohort + the contract flows/skills/actions surface +
+// typed surface (the cohort + the contract flows/actions surface +
 // the runtime data-plane resources listed below).
 // `runtime.mcp.call` is exempt (bare JSON-RPC via the dedicated postMcp path —
 // never the {success,data} envelope).
@@ -18,7 +18,6 @@ const TYPED_SURFACE = [
     'resources/authorization.ts',
     'resources/authorization-ceiling.ts',
     'contract/flows.ts',
-    'contract/skills.ts',
     'contract/actions.ts',
     // Contract sections + the contract root resources (no admin/ level).
     'contract/capabilities.ts',
@@ -26,15 +25,12 @@ const TYPED_SURFACE = [
     'contract/schemas.ts',
     'contract/metadata.ts',
     'contract/events.ts',
-    'contract/process-model.ts',
     'contract/_singleton.ts',
     'contract/roots/mcp-servers.ts',
     'contract/roots/timezone.ts',
     'contract/roots/profiles.ts',
     'contract/roots/channels.ts',
-    'contract/roots/vocabulary.ts',
     'contract/roots/treatment.ts',
-    'contract/roots/events.ts',
     // Runtime data-plane (canonical envelopes unwrapped at the
     // transport + their named response types in types/*.ts).
     'resources/records.ts',

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
+import type { WriteJobItemResultPayload } from '../generated';
+
 export type ImportExecutionMode = 'strict' | 'best_effort';
 
 export interface BulkImportItem {
@@ -12,24 +14,11 @@ export interface BulkImportRequest {
     mode?: ImportExecutionMode;
 }
 
-export interface BulkImportItemResult {
-    index: number;
-    status: 'created' | 'failed' | 'skipped';
-    record?: unknown;
-    error?: string;
-}
-
-export interface BulkImportResponse {
-    success: boolean;
-    entity_name: string;
-    mode: ImportExecutionMode;
-    total_items: number;
-    processed_items: number;
-    imported_count: number;
-    failed_count: number;
-    skipped_count: number;
-    items: BulkImportItemResult[];
-}
+/**
+ * What one item of a job came to, derived from the published `WriteJobItemResult`: a bulk import's job
+ * lists one per item in its `result`. It holds an id, a code and a fixed message, never a record value.
+ */
+export type BulkImportItemResult = WriteJobItemResultPayload;
 
 export interface SnapshotImportFile {
     metadata: {
@@ -63,12 +52,4 @@ export interface SnapshotImportRequest {
     data: SnapshotImportFile;
     mode?: 'clean' | 'restore';
     validation_mode?: 'fail-fast' | 'collect-errors';
-}
-
-export interface SnapshotImportResponse {
-    success: boolean;
-    tenant_name: string;
-    users_imported: number;
-    records_imported: number;
-    errors: string[];
 }

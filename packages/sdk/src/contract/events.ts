@@ -6,7 +6,6 @@
 import type { FetchClient } from '../_internal/fetch-client';
 import type { EventRulePatch, EventRuleRecord, EventRuleWrite } from '../types/mcp-and-events-contract';
 import type { ContractDeletedAck } from '../types/flows-contract';
-import { SingletonAccessor } from './_singleton';
 
 export type { EventRulePatch, EventRuleRecord, EventRuleWrite };
 
@@ -44,17 +43,7 @@ export class EventsRulesResource {
  */
 export class ContractEventsResource {
     readonly rules: EventsRulesResource;
-    /**
-     * The delivery config is the `events.delivery` section of the contract, so it belongs HERE,
-     * under `events`, and `contract.events.delivery` is a prefix of the HTTP path.
-     */
-    readonly delivery: SingletonAccessor;
     constructor(client: FetchClient) {
         this.rules = new EventsRulesResource(client);
-        this.delivery = new SingletonAccessor(client, '/contract/events/delivery', {
-            get: 'getEventsDeliveryConfig',
-            put: 'putEventsDeliveryConfig',
-            patch: 'patchEventsDeliveryConfig',
-        });
     }
 }

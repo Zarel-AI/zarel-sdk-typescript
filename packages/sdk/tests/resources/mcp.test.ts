@@ -28,6 +28,7 @@ function mockResponse(init: MockResponseInit): Response {
 function makeClient(fetchFn: jest.Mock, overrides?: Record<string, unknown>): Zarel {
     return new Zarel({
         runtimeToken: 'rt-token',
+        mcpToken: 'mcp-token',
         contractToken: 'ct-token',
         runtimeBaseUrl: RUNTIME_BASE,
         contractBaseUrl: 'https://acme.admin.example.com/v1',

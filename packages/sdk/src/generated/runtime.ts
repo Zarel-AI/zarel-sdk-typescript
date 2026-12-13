@@ -4,6 +4,37 @@
  */
 
 export interface paths {
+    "/auth/api-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchange a runtime-plane API key for a short-lived token
+         * @description ADR-0151 D2. PUBLIC: a server holding a `zrl_sk_` key presents it on its app's
+         *     runtime host (`{tenant}.zarel.local`) and receives a 15-minute runtime-class token (`aud: runtime-api`)
+         *     that acts as the key's own identity, `<name>@api-key`; its roles are that identity's
+         *     assignments, resolved on every request. No refresh token: exchange again before it
+         *     expires. nginx sends this exact location to the tenant's identity provider
+         *     (identity-api), not to this plane's binary. The HOST decides the tenant and the plane.
+         *
+         *     Every refusal is the same `401 {"error":"invalid_api_key"}`: a malformed or unknown
+         *     key, a key of the other plane or of another tenant, a revoked or expired key, a tenant
+         *     that is not active, or — for a contract key — an identity the contract plane does not
+         *     admit. Every exchange, accepted or refused, is recorded first; if an accepted one
+         *     cannot be recorded, no token is issued and the answer is 503.
+         */
+        post: operations["exchangeRuntimeApiKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runtime/branding": {
         parameters: {
             query?: never;
@@ -27,6 +58,34 @@ export interface paths {
          *     branding object directly.
          */
         get: operations["getBranding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the tenant lets people register themselves
+         * @description The check the tenant's identity provider makes before it registers anyone — an
+         *     `owner:create` policy on `users` in the tenant's contract — answered to any verified
+         *     principal, the anonymous session included, as `/runtime/branding` is: it is a fact about
+         *     the tenant, not a policy-bearing entity. A page that offers registration reads this, so
+         *     it never offers a door the provider would refuse with `registration_disabled`.
+         *
+         *     The tenant comes from the request host, never from the path or a parameter, and is
+         *     verified equal to the principal's token tenant. A host that is not a tenant subdomain
+         *     gets an opaque 404.
+         */
+        get: operations["getRegistrationStatus"];
         put?: never;
         post?: never;
         delete?: never;
@@ -89,7 +148,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List masked metadata for credentials the actor can manage */
+        /**
+         * List every declared LLM service with its masked credential or none
+         * @description One entry per LIVE declared service, in declaration order, then one per stored credential
+         *     whose declaration is gone: `{ service_name, provider, set_refusal, credential_masked,
+         *     created_by, updated_by, created_at, updated_at }`. `provider` is `null` for a credential no
+         *     declaration names, which can only be removed; the credential fields are all `null` for a
+         *     service with no credential; `set_refusal` is the code a PUT would be refused with before
+         *     its body is read (`PROVIDER_NOT_ALLOWED`, `PROVIDER_NOT_SUPPORTED`, `UNKNOWN_LLM_SERVICE`),
+         *     or `null`. Without `manage_credentials` the list is empty.
+         */
         get: operations["listLlmCredentials"];
         put?: never;
         post?: never;
@@ -137,6 +205,10 @@ export interface paths {
          *         names the fix — update the declaration.
          *       - 404 indistinguishable from "doesn't exist" when the actor lacks
          *         `manage_credentials` (never 403).
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers `200`
+         *     with `deduplicated: true` and the credential as it now stands, masked (`data: null` once it
+         *     is gone, and to a caller who may no longer manage credentials).
          */
         put: operations["setLlmCredential"];
         post?: never;
@@ -146,8 +218,373 @@ export interface paths {
          *     the service. Operators must close the pinned sessions first. Returns
          *     404 indistinguishable from "doesn't exist" when the actor lacks
          *     `manage_credentials`.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers the
+         *     `204` its first answer was.
          */
         delete: operations["deleteLlmCredential"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/mcp/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the caller's own connections to person-run MCP servers
+         * @description ADR-0152 D2. The connections the caller made to `auth: { as: person, type:
+         *     authorization_code }` servers, one per server. Never a token: a connection's refresh token
+         *     is opened only to send the caller's own calls. Only a person who signs in has connections:
+         *     a channel party's token is refused `PERSON_REQUIRED` (403).
+         */
+        get: operations["listMcpConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/sync/{entity}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A synced entity (`sync` on its declaration). */
+                entity: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply one CloudEvents 1.0 event of a synced entity
+         * @description ADR-0152 D7. Structured mode (`application/cloudevents+json`) carries the event as the body;
+         *     binary mode carries its attributes as `ce-` headers and `data` as an `application/json` body.
+         *     `data` is the record's whole external state, never a patch. The caller is judged first: only
+         *     an `@api-key` identity holding `sync` on the entity is admitted, and a refused caller never
+         *     enters the event log. The same `(source, id)` twice writes once, and is answered the same both
+         *     times, a refusal included. An event at or below its key's sequence is `stale` and writes
+         *     nothing; sequences compare bytewise.
+         *     It declares the `Idempotency-Key` header and keeps no ledger row for it: the event's own
+         *     `(source, id)` is its key, so an attempt sent again by a caller still admitted writes nothing
+         *     and is answered the outcome the log holds, with `replayed: true`.
+         *     A read or a list of a synced record then carries `synced_at`, when the door last applied an
+         *     event to it.
+         *
+         *     Possible 4xx codes:
+         *       - `idempotency_key_invalid` (400): the `Idempotency-Key` header is not 64 lowercase hex
+         *         characters. Nothing is judged or kept, so the event's id stays free.
+         *       - `INVALID_ENTITY` (400): the path names no entity name.
+         *       - `INVALID_CLOUDEVENT` (400): the request is no CloudEvents 1.0 event of a sync type, a `data`
+         *         holds text no stored record can hold, an event carries `data_base64`, or a binary-mode upsert's body is not
+         *         `application/json`. Nothing is kept of it, so its id stays free.
+         *       - `SYNC_NOT_PERMITTED` (403): the caller is not an `@api-key` identity holding `sync` on it.
+         *       - 409: what any record write answers, a world that changed under it or an erased subject's value.
+         *       - 422: the event was judged and refused, `data.refusal` says why, and it is in the log.
+         */
+        post: operations["applySyncEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/sync/{entity}/schema": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A synced entity (`sync` on its declaration). */
+                entity: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a synced entity's fields as JSON Schema 2020-12
+         * @description ADR-0152 D8. Derived from the entity's fields, so what it answers changes with each publication.
+         *     Its URL is an event's `dataschema`. It says less than the door: what it refuses the door
+         *     refuses, and the door also refuses what only it can judge, such as uniqueness. Answered to a
+         *     caller holding `sync` on the entity, and 404 `UNKNOWN_SYNCED_ENTITY` to anyone else.
+         */
+        get: operations["getSyncedEntitySchema"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/mcp/connections/{namespace}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `namespace` of a declared `auth: { as: person, type: authorization_code }` server. */
+                namespace: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the caller's connection to a person-run MCP server
+         * @description ADR-0152 D2. Discovers the server's authorization server (RFC 9728, then RFC 8414 or
+         *     OpenID Connect Discovery, through the tenant egress), writes a pending start for the caller
+         *     holding a single-use `state` and a PKCE verifier, and answers the authorization URL to send
+         *     the caller's browser to: authorization code with PKCE `S256`, `resource` set to the
+         *     server's URL, and the declared `scopes`. The start expires in ten minutes. The authorization
+         *     server redirects back to the Desk's callback page, which posts to `…/callback`.
+         *
+         *     Requires `execute` on at least one of the server's tools. Possible 4xx and 5xx codes:
+         *       - `INVALID_NAMESPACE` (400): the namespace is not a slug.
+         *       - `PERSON_REQUIRED` (403): the caller is not a person who signs in.
+         *       - `MCP_CONNECTION_NOT_PERMITTED` (403): the caller holds `execute` on none of its tools.
+         *       - `UNKNOWN_MCP_SERVER` (404): no declared `authorization_code` server with that namespace.
+         *       - `MCP_CLIENT_NOT_STORED` (409): a `pre_registered` server whose client is not stored for
+         *         its URL (`PUT /runtime/mcp/credentials/{namespace}`).
+         *       - `MCP_AUTHORIZATION_SERVER_REFUSED` (502): the server's metadata, or its authorization
+         *         server's, does not lead to a usable flow (no `S256`, another resource, another issuer).
+         *       - `idempotent_write_answer_not_repeatable` (409): this request was carried out under its
+         *         `Idempotency-Key`. Its answer holds a `state` the server keeps only as a digest, so it
+         *         cannot be answered again, and nothing was written.
+         *
+         *     A start is the caller's one live start to the server: it spends every earlier start of
+         *     theirs to it not yet finished, so a callback carrying an earlier `state` is refused. Sent
+         *     again under its `Idempotency-Key` once carried out, it writes nothing and answers `409
+         *     idempotent_write_answer_not_repeatable`; start again under a new key, which spends the
+         *     start before it. `@zarel-ai/sdk` does not retry that `409`.
+         */
+        post: operations["startMcpConnection"];
+        /**
+         * Revoke the caller's own connection to a person-run MCP server
+         * @description ADR-0152 D2. Tombstones the caller's connection and wipes its refresh token. Idempotent: a
+         *     connection that is not there answers the same. It never reaches another person's.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it revokes nothing, not even a
+         *     connection the caller made since, and answers the `204` its first answer was.
+         */
+        delete: operations["deleteMcpConnection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/mcp/connections/{namespace}/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `namespace` the connection was started for. */
+                namespace: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish the caller's connection with the authorization response
+         * @description ADR-0152 D2. Posted by the Desk's callback page, on the caller's own token, with what the
+         *     authorization response carried. Accepted only for the caller's own pending start with that
+         *     `state`, for that server, before it expires; the start is spent by its first use. RFC 9207's
+         *     `iss` is validated before the code is sent: one naming another issuer is refused, and so is
+         *     a missing one when the authorization server promised to send it. The code is redeemed with
+         *     the PKCE verifier, the redirect URI and `resource`; the refresh token is stored as the
+         *     caller's connection, replacing a live one to the same server.
+         *
+         *     Every refusal of the callback itself is `MCP_CONNECTION_CALLBACK_REFUSED` (400), so a
+         *     caller learns nothing about whose `state` it held. A code the authorization server refuses,
+         *     or answers without a refresh token, is `MCP_AUTHORIZATION_SERVER_REFUSED` (502).
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it spends nothing and answers `200`
+         *     with `deduplicated: true` and the connection it made, while that is still the caller's live
+         *     connection to the server (`data: null` once it was revoked or replaced). The key is read
+         *     ahead of the body. Sent again under it while the first is still exchanging its code, it
+         *     spends nothing and answers `409 idempotent_write_in_progress` with `Retry-After`: send it
+         *     again under the same key for the first's answer (`@zarel-ai/sdk` does so itself). A callback
+         *     that finished nothing holds no key, so its retry is refused as the spent `state` it is.
+         */
+        post: operations["finishMcpConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/mcp/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List masked metadata for the tenant's external MCP server credentials
+         * @description One masked-metadata entry per declared MCP server with a stored bearer token. Plaintext is
+         *     NEVER returned. Authorization: the `manage_credentials` runtime system action;
+         *     unauthorized callers receive an empty list (no-leak, never 403).
+         */
+        get: operations["listMcpCredentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/mcp/credentials/{namespace}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The `namespace` of a declared `mcp_servers[]` entry. The credential keys to that
+                 *     declaration, which is the tenant's own; nothing in a contract names a credential.
+                 */
+                namespace: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get masked metadata for one MCP server's credential
+         * @description Plaintext is NEVER returned. 404 indistinguishable from "not configured" when not authorized.
+         */
+        get: operations["getMcpCredential"];
+        /**
+         * Store / replace an MCP server's credential, bound to the server's origin (write-only)
+         * @description What the body carries is decided by the declaration's `auth`:
+         *
+         *       - `as: tenant, type: bearer` — `{ token }`, the tenant's bearer token for the server.
+         *       - `as: person, type: token_exchange` (ADR-0152 D3), or `as: person, type:
+         *         authorization_code, registration: pre_registered` (D2) — `{ client_id, client_secret,
+         *         issuer }`, the client the runtime authenticates as at the third party's token endpoint
+         *         when it exchanges a person's subject token or redeems and refreshes a person's
+         *         connection. No token is ever sent to the server from here: each call carries the token
+         *         issued for the person.
+         *
+         *     The server reads the declaration's LIVE `url` and stores the credential with that URL's
+         *     ORIGIN (scheme, host, port); the runtime uses it only while the declaration still names
+         *     that origin. A `url` changed afterwards gets nothing until it is stored again, so whoever
+         *     can edit the contract cannot redirect a credential somebody else stored. An exchange
+         *     client is also bound to the `issuer` its writer names: the runtime exchanges only while the
+         *     server's protected resource metadata names that issuer. Encrypted with the tenant's data
+         *     key, fingerprinted, and never retrievable.
+         *
+         *     Possible 4xx codes:
+         *       - `INVALID_CREDENTIAL` (400): the body is not exactly the form the declaration's `auth`
+         *         takes, a token or secret is not printable ASCII, or the issuer is not an https issuer
+         *         identifier.
+         *       - `UNKNOWN_MCP_SERVER` (404): no live `mcp_servers[]` entry with that namespace. Only
+         *         reachable by authorized callers.
+         *       - `MCP_SERVER_HAS_NO_URL` (409): the declaration names no URL, so a credential has no
+         *         origin to be bound to.
+         *       - `MCP_SERVER_RUNS_AS_EACH_PERSON` (409): the declaration is `as: person` with a form that
+         *         takes no tenant credential (`authorization_code` with `registration:
+         *         metadata_document`: the client is the tenant's published document, and each person
+         *         connects through `/runtime/mcp/connections`).
+         *       - 404 indistinguishable from "not configured" when not authorized (never 403).
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers `200`
+         *     with `deduplicated: true` and the credential as it now stands, masked (`data: null` once it
+         *     is gone, and to a caller who may no longer manage credentials).
+         */
+        put: operations["setMcpCredential"];
+        post?: never;
+        /**
+         * Remove an MCP server's credential (its secret is wiped)
+         * @description Removes the credential and wipes its secret material; the next call to the server
+         *     fails as `unauthorized`. 404 indistinguishable from "not configured" when not authorized.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers the
+         *     `204` its first answer was.
+         */
+        delete: operations["deleteMcpCredential"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/identity/upstream-credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List masked metadata for the tenant's identity upstream client secrets
+         * @description One masked-metadata entry per declared `identity.upstreams[]` entry with a stored client
+         *     secret. Plaintext is NEVER returned. Authorization: the `manage_credentials` runtime system
+         *     action; unauthorized callers receive an empty list (no-leak, never 403).
+         */
+        get: operations["listIdentityUpstreamCredentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/identity/upstream-credentials/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The `name` of a declared `identity.upstreams[]` entry. The client secret keys to that
+                 *     declaration, which is the tenant's own; nothing in a contract names a secret.
+                 */
+                name: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get masked metadata for one identity upstream's client secret
+         * @description Plaintext is NEVER returned. 404 indistinguishable from "not configured" when not authorized.
+         */
+        get: operations["getIdentityUpstreamCredential"];
+        /**
+         * Store / replace an identity upstream's client secret, bound to its issuer (write-only)
+         * @description The body carries the client secret and nothing else. The server reads the declaration's
+         *     LIVE issuer — resolved from its kind at publish: Google's, Microsoft's from its directory,
+         *     or the `oidc` issuer — and stores the secret with it; the tenant's identity provider
+         *     receives the secret, and offers the upstream, only while the declaration still names that
+         *     issuer. An issuer changed afterwards gets no secret until it is stored again, so whoever
+         *     can edit the contract cannot redirect a secret somebody else stored. Encrypted with the
+         *     tenant's data key, fingerprinted, and never retrievable.
+         *
+         *     Possible 4xx codes:
+         *       - `INVALID_CREDENTIAL` (400): the body is not exactly `{ client_secret }`, or the secret
+         *         is not printable ASCII.
+         *       - `UNKNOWN_IDENTITY_UPSTREAM` (404): no live `identity.upstreams[]` entry with that name.
+         *         Only reachable by authorized callers.
+         *       - 404 indistinguishable from "not configured" when not authorized (never 403).
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers `200`
+         *     with `deduplicated: true` and the credential as it now stands, masked (`data: null` once it
+         *     is gone, and to a caller who may no longer manage credentials).
+         */
+        put: operations["setIdentityUpstreamCredential"];
+        post?: never;
+        /**
+         * Remove an identity upstream's client secret (its material is wiped)
+         * @description Removes the client secret and wipes its material; the upstream is no longer offered
+         *     on the tenant's sign-in pages. 404 indistinguishable from "not configured" when not
+         *     authorized.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers the
+         *     `204` its first answer was.
+         */
+        delete: operations["deleteIdentityUpstreamCredential"];
         options?: never;
         head?: never;
         patch?: never;
@@ -219,16 +656,182 @@ export interface paths {
          *         is authorized; what blocks it is the tenant's own stale state, so it
          *         names the fix — update the declaration.
          *       - 404 indistinguishable from "not configured" when not authorized (never 403).
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers `200`
+         *     with `deduplicated: true` and the credential as it now stands, masked (`data: null` once it
+         *     is gone, and to a caller who may no longer manage credentials).
          */
         put: operations["setEmbeddingCredential"];
         post?: never;
         /**
-         * Remove an embedding service's credential (soft-delete + sensitive wipe)
-         * @description Soft-deletes the credential and wipes its secret material; the
+         * Remove an embedding service's credential (its secret is wiped)
+         * @description Removes the credential and wipes its secret material; the
          *     embedding_similarity gate falls through on subsequent turns for that
          *     service. 404 indistinguishable from "not configured" when not authorized.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers the
+         *     `204` its first answer was.
          */
         delete: operations["deleteEmbeddingCredential"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/channels/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List masked metadata for the tenant's channel provider credentials (per declared channel)
+         * @description One masked entry per `channels[]` entry with a stored credential. The runtime never holds a
+         *     channel's bot token: transition-custody keeps it sealed and answers it masked, as the token's last four
+         *     characters. Authorization: the `manage_credentials` runtime system action; an unauthorized caller
+         *     receives an empty list (no-leak, never 403).
+         */
+        get: operations["listChannelCredentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/channels/credentials/{channel_name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The DECLARED channel name from `channels[]`. The transport is resolved from that declaration
+                 *     server-side, and custody records it, so a token written for one transport is never handed to
+                 *     another's adapter.
+                 */
+                channel_name: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get masked metadata for one channel's provider credential
+         * @description The token is never returned. 404 indistinguishable from "not configured" when not authorized.
+         */
+        get: operations["getChannelCredential"];
+        /**
+         * Set / replace a channel's provider credential (write-only)
+         * @description The body is `ChannelCredentialWriteBody`: the fields the channel's transport declares for the
+         *     credential of the tenant's own account with the provider (a bot's token; a Meta app's access
+         *     token, app secret, number id and verification token). runtime-api forwards them to transition-custody,
+         *     which seals them under the tenant's key and generates the webhook secret itself when the transport
+         *     says so; the runtime keeps none and none is ever retrievable. The channels transition obtains them from
+         *     custody when it registers the webhook, verifies an update and sends.
+         *
+         *     Possible 4xx codes:
+         *       - `INVALID_CREDENTIAL` (400): the body is not exactly the fields the channel's transport
+         *         declares, each a non-empty string of at most 4096 characters; or the transport takes no
+         *         credential.
+         *       - `UNKNOWN_CHANNEL` (404): no live `channels[]` entry of that name. Only reachable by
+         *         authorized callers.
+         *       - 404 indistinguishable from "not configured" when not authorized (never 403).
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers `200`
+         *     with `deduplicated: true` and the credential as it now stands, masked (`data: null` once it
+         *     is gone, and to a caller who may no longer manage credentials).
+         */
+        put: operations["setChannelCredential"];
+        post?: never;
+        /**
+         * Remove a channel's provider credential (the token and the webhook secret are erased)
+         * @description custody erases both sealed secrets in the same write; the channels transition stops serving the channel, and
+         *     the webhook Telegram holds for the bot stays registered (its token is gone, so no one can remove it;
+         *     the tenant's own @BotFather or `deleteWebhook` clears it). The channel receives and sends nothing until a credential is set again. A tenant revoking a
+         *     leaked token is never held back. 404 indistinguishable from "not configured" when not authorized.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers the
+         *     `204` its first answer was.
+         */
+        delete: operations["deleteChannelCredential"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/payments/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List masked metadata for the tenant's payment provider credentials (per declared service)
+         * @description One masked entry per `payments.services[]` entry with a stored credential. The runtime never
+         *     holds a payment provider key: transition-custody keeps it sealed and answers it masked, as the API
+         *     key's last four characters. Authorization: the `manage_credentials` runtime system action;
+         *     an unauthorized caller receives an empty list (no-leak, never 403).
+         */
+        get: operations["listPaymentCredentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/payments/credentials/{service_name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The DECLARED payments service name from `payments.services[]` — not the provider. The
+                 *     provider is resolved from that declaration server-side, and custody records it, so a key
+                 *     written for one provider is never handed to another's adapter.
+                 */
+                service_name: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Get masked metadata for one payments service's credential
+         * @description Neither secret is ever returned. 404 indistinguishable from "not configured" when not authorized.
+         */
+        get: operations["getPaymentCredential"];
+        /**
+         * Set / replace a payments service's provider credential (write-only on both secrets)
+         * @description The body is `PaymentCredentialWriteBody`: the provider account's API key and its webhook
+         *     signing secret, one shape for every provider. runtime-api forwards both to transition-custody,
+         *     which seals them under the tenant's key; the runtime keeps neither, and neither is ever
+         *     retrievable. The payments transition obtains them from custody when it calls the provider.
+         *
+         *     Possible 4xx codes:
+         *       - `INVALID_CREDENTIAL` (400): the body is not exactly `{ api_key, webhook_signing_secret }`,
+         *         each a non-empty string of at most 4096 characters.
+         *       - `UNKNOWN_PAYMENT_SERVICE` (404): no live `payments.services[]` entry of that name. Only
+         *         reachable by authorized callers.
+         *       - 404 indistinguishable from "not configured" when not authorized (never 403).
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers `200`
+         *     with `deduplicated: true` and the credential as it now stands, masked (`data: null` once it
+         *     is gone, and to a caller who may no longer manage credentials).
+         */
+        put: operations["setPaymentCredential"];
+        post?: never;
+        /**
+         * Remove a payments service's provider credential (both secrets are erased)
+         * @description custody erases both sealed secrets in the same write; the payments transition can no longer call
+         *     the provider for that service until a credential is set again. Never refused for a charge in
+         *     flight: a tenant revoking a leaked key is not held back. 404 indistinguishable from "not
+         *     configured" when not authorized.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers the
+         *     `204` its first answer was.
+         */
+        delete: operations["deletePaymentCredential"];
         options?: never;
         head?: never;
         patch?: never;
@@ -243,7 +846,11 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** List records for an entity (filterable, sortable, paginated) */
+        /**
+         * List records for an entity (filterable, sortable, paginated)
+         * @description Each row answers `id`, its timestamps and the fields the caller's `list` grant opens. `owner_name`
+         *     is answered only when the caller's `list` and `read` grants both admit every field or name it.
+         */
         get: operations["listRuntimeRecords"];
         put?: never;
         /**
@@ -251,8 +858,48 @@ export interface paths {
          * @description This bare surface serves ONLY verbs with no
          *     named action. A governed verb is rejected `400 action_required`; dispatch
          *     it via `POST /runtime/actions/{name}` instead.
+         *
+         *     Returns the created record — or only `{ id }` when the caller may not
+         *     read it: a create naming another `owner_name` writes a row an
+         *     owner-only reader does not reach. The record carries its version in `ETag`.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing
+         *     and answers `200` with `deduplicated: true` and the record as it now stands.
          */
         post: operations["createRuntimeRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/records/{entity_name}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entity_name: components["parameters"]["EntityNamePath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the free times of an entity whose exclusion declares its hours
+         * @description The slots of `duration` milliseconds, one every `step`, that lie wholly inside the hours its
+         *     exclusion's `within` declares for `resource`, inside `[from, to)`, and overlap no live booking
+         *     the exclusion keeps. DERIVED: nothing is stored, and the hours are the ones a write is refused
+         *     by, so a time offered is a time the write accepts. Slots start at each stretch's opening and
+         *     advance by `step`; the hours are wall-clock in the tenant's timezone, resolved day by day, so a
+         *     day whose clocks moved holds the stretch it truly has.
+         *
+         *     The answer is intervals only: it reads every booking of the resource whatever rows the caller
+         *     may see, and returns no field of one. Authorization: the `availability` grant on the entity, a
+         *     grant of its own that `list` does not imply; a caller without it receives `403` before anything
+         *     is read. An entity none of whose exclusions declares `within` has no availability read: `404
+         *     availability_not_declared`.
+         */
+        get: operations["getRuntimeRecordAvailability"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -265,11 +912,19 @@ export interface paths {
             header?: never;
             path: {
                 entity_name: components["parameters"]["EntityNamePath"];
+                /**
+                 * @description The record's id, in decimal: a positive integer no greater than 2147483647 (the record id
+                 *     column is `INTEGER`). Any other spelling — `0`, a sign, a leading zero, an exponent, a
+                 *     fraction — is refused `400`.
+                 */
                 id: string;
             };
             cookie?: never;
         };
-        /** Get a record */
+        /**
+         * Get a record
+         * @description Answers the row's version as a strong `ETag`, the value `If-Match` states on a later write.
+         */
         get: operations["getRuntimeRecord"];
         put?: never;
         post?: never;
@@ -277,6 +932,13 @@ export interface paths {
          * Delete a record
          * @description A governed verb is rejected `400
          *     action_required`; dispatch it via `POST /runtime/actions/{name}`.
+         *
+         *     With `If-Match`, the delete commits only while the row is at that version,
+         *     as on `PATCH`: a version it moved past is `412` and nothing is written, and
+         *     a value naming no one version is `400 record_version_invalid`.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing
+         *     and answers `200` with `deduplicated: true` and `{ id }`.
          */
         delete: operations["deleteRuntimeRecord"];
         options?: never;
@@ -285,8 +947,40 @@ export interface paths {
          * Merge-patch a record
          * @description A governed verb is rejected `400
          *     action_required`; dispatch it via `POST /runtime/actions/{name}`.
+         *
+         *     Returns the updated record — or only `{ id }` when the caller may not
+         *     read it: an `update` grant can reach rows the caller's `read` grant does
+         *     not, and the write's answer tells them no more than a read would. The
+         *     record carries the version this write left it at in `ETag`.
+         *
+         *     With `If-Match`, the write commits only while the row is at that version,
+         *     compared under the row's lock on the write's own transaction: two writers
+         *     stating one version get one `200` and one `412`, and the loser wrote
+         *     nothing. A value naming no one version (`*`, a weak tag, a list) is `400
+         *     record_version_invalid`. Without `If-Match`, a write whose row moved is
+         *     judged again on the row as it is now, its fields merged over it.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing
+         *     and answers `200` with `deduplicated: true` and the record as it now stands.
          */
         patch: operations["patchRuntimeRecord"];
+        trace?: never;
+    };
+    "/runtime/records/counter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the record counters of the tenant's entities (runtime-readonly) */
+        get: operations["listRuntimeRecordsCounters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/runtime/records/counter/{entity_name}": {
@@ -315,7 +1009,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List state-machine instances (readonly) */
+        /**
+         * List state-machine instances (readonly)
+         * @description The instances of the records the caller may read, as a `GET` of each record decides: a
+         *     `read` grant on its entity, and when that read is owner-only, the record is the caller's.
+         *     An instance names its record and the state it is in, so no other instance is listed.
+         */
         get: operations["listStateMachineInstances"];
         put?: never;
         post?: never;
@@ -330,11 +1029,16 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
+                /** @description A UUID. An id that is not one names nothing, and is answered `404` like an id that matches nothing. */
                 id: string;
             };
             cookie?: never;
         };
-        /** Get a state-machine instance */
+        /**
+         * Get a state-machine instance
+         * @description Answered `404`, like an id that matches nothing, when the caller may not read the instance's
+         *     record.
+         */
         get: operations["getStateMachineInstance"];
         put?: never;
         post?: never;
@@ -351,7 +1055,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List state-machine events (readonly; filter by entity_name / instance_id) */
+        /**
+         * List state-machine events (readonly; filter by entity_name / instance_id)
+         * @description The events of the records the caller may read, as a `GET` of each record decides. An event
+         *     is a state its record took, so no other event is listed.
+         */
         get: operations["listStateMachineEvents"];
         put?: never;
         post?: never;
@@ -366,11 +1074,16 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
+                /** @description A UUID. An id that is not one names nothing, and is answered `404` like an id that matches nothing. */
                 id: string;
             };
             cookie?: never;
         };
-        /** Get a state-machine event */
+        /**
+         * Get a state-machine event
+         * @description Answered `404`, like an id that matches nothing, when the caller may not read the record
+         *     whose state the event records.
+         */
         get: operations["getStateMachineEvent"];
         put?: never;
         post?: never;
@@ -380,42 +1093,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/runtime/state-machine/transition-requests": {
+    "/runtime/approval-requests": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List transition requests (filter by status / required role) */
-        get: operations["listTransitionRequests"];
+        /**
+         * List approval requests (filter by status / required role)
+         * @description Only the requests the caller may read: those whose `required_roles` the caller holds one of, and those the caller originated. The `roles` filter narrows within that set and never widens it. Every other request in the tenant is absent from the list.
+         */
+        get: operations["listApprovalRequests"];
         put?: never;
-        /** Create a transition request */
-        post: operations["createTransitionRequest"];
+        /**
+         * Create an approval request
+         * @description Sent again under its `Idempotency-Key` once carried out, it raises nothing and answers `200` with `deduplicated: true` and the request it raised, as it now stands (the `404` of a request the caller may not read, should it no longer read it).
+         */
+        post: operations["createApprovalRequest"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/runtime/state-machine/transition-requests/{id}": {
+    "/runtime/approval-requests/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
+                /** @description A UUID. An id that is not one names nothing, and is answered `404` like an id that matches nothing. */
                 id: string;
             };
             cookie?: never;
         };
-        /** Get a transition request */
-        get: operations["getTransitionRequest"];
+        /**
+         * Get an approval request
+         * @description Readable by a holder of one of the request's `required_roles`, or by the principal who originated it. Any other caller gets the same 404 as for a request that does not exist, so an id reveals nothing. The dashboard page an `approval.requested` webhook links to reads through this operation.
+         */
+        get: operations["getApprovalRequest"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Resolve a pending transition request (approve/reject) */
-        patch: operations["resolveTransitionRequest"];
+        /**
+         * Resolve a pending approval request (approve/reject)
+         * @description Sent again under its `Idempotency-Key` once carried out, it decides nothing and answers what the decision answered: `200` with `deduplicated: true` and the request as it now stands, or the `409` (`approval_request_expired`, `approval_request_superseded`) it closed the request with. Never "not pending": the request is not pending because this key decided it. A caller who may no longer read the request gets the `404` any such caller gets.
+         */
+        patch: operations["resolveApprovalRequest"];
+        trace?: never;
+    };
+    "/runtime/approval-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the caller's unseen approval notices
+         * @description The word owed to the person who raised an approval request once it ended: approved, rejected by someone else, or expired. Only the caller's own unseen notices are answered, oldest first; the originator's own withdrawal owes none, and a transition whose `approval` declares `notify_requester: false` writes none. A notice carries no text: read the decision, its note and the record through `getApprovalRequest`, which holds the audience rules.
+         */
+        get: operations["listApprovalNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/approval-notices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the approval request the notice is about, a UUID. An id that is not one names nothing, and is answered `404` like a notice that is another person's or none. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Mark an approval notice seen
+         * @description Stamps the caller's notice seen. It declares no `Idempotency-Key` and keeps no ledger row: sent again it changes nothing, the first stamp standing. A notice that is another person's, or none, is a `404`.
+         */
+        patch: operations["markApprovalNoticeSeen"];
         trace?: never;
     };
     "/runtime/actions/{name}": {
@@ -435,13 +1204,15 @@ export interface paths {
          * @description Resolves `name` against the tenant's `actions[]`, derives the
          *     underlying `(entity, verb)` pair, and performs that record operation.
          *     Returns the dispatched record (or `null` for
-         *     `delete` verbs) plus a `resolved_via_action` telemetry tag.
+         *     `delete` verbs) plus a `resolved_via_action` telemetry tag. A `create`
+         *     or `update` whose row the caller may not read (no `read` grant on the
+         *     entity, or an owner-only one and another owner's row) returns only
+         *     `{ id }`: which row was written, and nothing of it.
          *
          *     This is the governed dispatch surface: the server evaluates the
-         *     resolved action's capability / phase / precondition / confirmation
+         *     resolved action's capability / precondition / confirmation
          *     rules before the write is saved. A
-         *     blocked write returns a typed outcome (`422 phase_not_allowed` /
-         *     `422 precondition_failed`); a write a `confirm` guard pauses returns
+         *     blocked write returns a typed outcome (`422 precondition_failed`); a write a `confirm` guard pauses returns
          *     `409 confirmation_required` (see the confirmation round-trip below).
          */
         post: operations["dispatchAction"];
@@ -478,6 +1249,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
+                /** @description A UUID. An id that is not one names nothing, and is answered `404` like an id that matches nothing. */
                 id: string;
             };
             cookie?: never;
@@ -521,6 +1293,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
+                /** @description A UUID. An id that is not one names nothing, and is answered `404` like an id that matches nothing. */
                 id: string;
             };
             cookie?: never;
@@ -557,6 +1330,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
+                /** @description A UUID. An id that is not one names nothing, and is answered `404` like an id that matches nothing. */
                 id: string;
             };
             cookie?: never;
@@ -573,6 +1347,23 @@ export interface paths {
          * @description Resolve a pending callback with `{action: "complete", payload}` or
          *     `{action: "fail", reason?}`. Answers the resolved `FlowCallback` in the
          *     canonical envelope.
+         *
+         *     A callback past its `timeout_at` is neither completed nor failed, whichever
+         *     action is asked: the deadline is judged in the same write, by the database's
+         *     clock, and the callback is closed as `timed_out`. That answers `409` with
+         *     `error.code = CALLBACK_EXPIRED`.
+         *
+         *     A callback that is no longer pending is not settled again: one the expiry
+         *     source already closed answers `409 CALLBACK_EXPIRED` too, and one already
+         *     completed or failed answers `409 CALLBACK_SETTLED`. A `complete` asked again
+         *     with the payload the callback was completed with is the same answer (a
+         *     retry after a lost response) and answers `200` with the callback as it is.
+         *
+         *     Sent again under its `Idempotency-Key` once it settled the callback, it
+         *     settles nothing and answers `200` with `deduplicated: true` and the callback
+         *     it settled, never `CALLBACK_SETTLED`. A resolution answered `409` or `404`
+         *     holds no key. A caller who may no longer see the run gets the `404` any such
+         *     caller gets.
          *
          *     Requires authentication like every other operation here: a call without a
          *     token is refused `401`.
@@ -598,6 +1389,8 @@ export interface paths {
         /**
          * Create a webhook subscription
          * @description Answers `has_secret` and `header_names` in place of `secret` and `headers`, like every read on this surface — see `listEventSubscriptions` for why. The signing key is accepted on the way IN and never returned on the way out.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers `200` with `deduplicated: true` and the subscription it created, as it now stands.
          */
         post: operations["createEventSubscription"];
         delete?: never;
@@ -625,13 +1418,17 @@ export interface paths {
         /**
          * Deactivate a subscription
          * @description Deactivates the subscription and answers its `id` and nothing else. The stored subscription — signing key and header values included — is not returned.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers `200` with `deduplicated: true` and the `id`.
          */
         delete: operations["deactivateEventSubscription"];
         options?: never;
         head?: never;
         /**
          * Merge-patch a subscription
-         * @description Answers `has_secret` and `header_names` in place of `secret` and `headers`, like every read on this surface — see `listEventSubscriptions` for why. The signing key is accepted on the way IN and never returned on the way out.
+         * @description Answers `has_secret` and `header_names` in place of `secret` and `headers`, like every read on this surface — see `listEventSubscriptions` for why. The signing key is accepted on the way IN and never returned on the way out. Setting the key the subscription already holds changes nothing: no row, no `updated_at`, no audit row. The `manage_webhooks` verdict and its outcome (`already_set`) are still chained.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers `200` with `deduplicated: true` and the subscription as it now stands. A patch that changed nothing holds no key.
          */
         patch: operations["patchEventSubscription"];
         trace?: never;
@@ -643,7 +1440,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List event deliveries (runtime log) */
+        /**
+         * List event deliveries (runtime log)
+         * @description A delivery holds the payload that left, so it answers only a holder of `manage_webhooks`.
+         */
         get: operations["listEventDeliveries"];
         put?: never;
         post?: never;
@@ -709,6 +1509,10 @@ export interface paths {
          *     `NO_AUTHORIZED_LLM_SERVICE` (403), `UNKNOWN_LLM_SERVICE`
          *     (404). `SESSION_KEY_CONFLICT` (409) is retained but unreachable short of
          *     a UUID collision, since the caller does not choose the key.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it makes no
+         *     session and answers `200`, `deduplicated: true`, with the session its key
+         *     made as it now stands. A create refused holds no key, so its retry runs.
          */
         post: operations["createConversationSession"];
         delete?: never;
@@ -726,11 +1530,25 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Get a conversation session with turns */
+        /**
+         * Get a conversation session with turns
+         * @description The session, its turns in the `ConversationTurn` form, its actions,
+         *     and `pending_confirmation`, the challenge the session holds pending,
+         *     in the `ConversationPendingConfirmation` form the turn that raised it
+         *     answered. A client that reconciles the session, and never read that
+         *     turn's answer, offers Confirm / Cancel from it. Absent when no
+         *     challenge is pending.
+         */
         get: operations["getConversationSession"];
         put?: never;
         post?: never;
-        /** Soft-delete a conversation session (marks status='cleared') */
+        /**
+         * Clear a conversation session (its status becomes `cleared`)
+         * @description Idempotent by its nature: every attempt answers the same `200`, whether
+         *     the session was cleared now, was cleared already, or is not the caller's,
+         *     and a session cleared already is written to no more. Sent again under its
+         *     `Idempotency-Key`, it answers what its first did.
+         */
         delete: operations["clearConversationSession"];
         options?: never;
         head?: never;
@@ -746,7 +1564,12 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** List turns for a session */
+        /**
+         * List turns for a session
+         * @description The session's turns in order, each saying how it settled: a turn refused
+         *     before it acted keeps its pair, the assistant turn `failed` with the
+         *     refusal's code as `failure_code`.
+         */
         get: operations["listConversationTurns"];
         put?: never;
         post?: never;
@@ -827,13 +1650,83 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Recompute derived fields for every record of an entity
+         * Recompute derived fields for every record of an entity, as a job
          * @description Rewrites the computed fields of every record of the
          *     entity. It operates on runtime state, so it belongs to the runtime API,
          *     alongside the MCP `recompute_entity` tool, which has the same authority
          *     (the `entities` contract section).
+         *
+         *     It writes every record of the entity, for longer than a client waits,
+         *     so it does not run in the request: it answers `202` with the job that
+         *     carries it out, read again by `GET /runtime/jobs/{id}` until its
+         *     `state` is `succeeded` or `failed`. Each record is a step of the job,
+         *     committed with the job's `position`, so a job retried after a failure
+         *     resumes where it stood and recomputes no record twice. A record whose
+         *     recompute its own rules refuse is counted in `failed`, and the job goes
+         *     on; any other failure is retried from that record.
+         *
+         *     Sent again under its `Idempotency-Key`, it creates no second job and
+         *     answers `202` with `deduplicated: true` and the first job as it now
+         *     stands.
          */
         post: operations["recomputeEntity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/entities/{entity_name}/recompute-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entity_name: components["parameters"]["EntityNamePath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read how an entity's write-strategy expressions were last reconciled with its records
+         * @description A `strategy: write` computed field is computed when a record is written and stored, so a publish that
+         *     changes its expression leaves every record holding the old value. The runtime reconciles that itself:
+         *     on the one clock it compares the digest of the entity's write-strategy expressions in the contract in
+         *     force with the one its records were last recomputed under, and for a difference creates the
+         *     entity's recompute job. This reads the result: where the reconciliation stands (`status`), and, for the
+         *     records the new expressions refused (a value that collides under `unique: true`, say), each field and
+         *     how many. It holds no record value: a field's name and a count.
+         *
+         *     Authority is update authority on the `entities` contract section, as `recomputeEntity`.
+         */
+        get: operations["getEntityRecomputeState"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/jobs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID. An id that is not one names nothing, and is answered `404` like an id that matches nothing. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a write carried out as a job
+         * @description A write whose duration has no known bound answers `202` with its job;
+         *     this reads the job again: its state, where it stands, and once it
+         *     settled how it ended. Only the caller who started the job reads it, its
+         *     channel party included; to anyone else it is answered `404` like a job
+         *     that does not exist, so an id reveals nothing.
+         */
+        get: operations["getWriteJob"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -865,6 +1758,15 @@ export interface paths {
          *     Only the three verification fields are written. The request body may carry
          *     `verification_method` (a free-form string recording HOW the binding was
          *     verified); `verification_status` and `verified_at` are set by the server.
+         *
+         *     Returns the binding — or only `{ id }` when the caller may not read it on
+         *     `records/channel_identities`: the system action authorizes the write, not a
+         *     read of the row.
+         *
+         *     Sent again under its `Idempotency-Key` once it verified the binding, it
+         *     writes nothing and answers `200` with `deduplicated: true` and the binding
+         *     as it now stands (`{ id }` for a caller who may not read it). A refused
+         *     verification holds no key.
          */
         post: operations["verifyChannelBinding"];
         delete?: never;
@@ -888,6 +1790,27 @@ export interface paths {
          * @description Owner-marked roles (the plan envelope) are
          *     platform-managed — assigning a user to one is rejected. The assigned
          *     user must exist as a live `users` record.
+         *
+         *     A role the user ALREADY HOLDS is refused with 409 `assignment_held`,
+         *     and the assignment is left exactly as it is — its grantor, its date
+         *     and its expiry. Change when it ends with `PATCH` on the assignment.
+         *     A revoked assignment is granted again.
+         *
+         *     A role the contract in force grants `approve` on a section makes its
+         *     holder an approver of that section, so granting it waits for that
+         *     section's current approvers: it answers `202` with the approval request
+         *     (`kind: role_assignment`) that holds the grant, and the role is granted
+         *     when the request is approved. It does not wait where nobody but the
+         *     caller approves the section yet, nor where the user already approves it.
+         *     Asking again for a grant that waits is that request; asking for it with
+         *     another `expires_at` is refused with 409 `role_assignment_pending`
+         *     until the request that waits is decided.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing
+         *     and answers with `deduplicated: true` and the grant as it now stands: `200`
+         *     with the assignment while it is held, `202` with the request while the
+         *     grant waits for its approvers, and `200` with `{ user_name, role_name }`
+         *     once it is neither.
          */
         post: operations["createRoleAssignment"];
         delete?: never;
@@ -913,11 +1836,34 @@ export interface paths {
          * Revoke a role from a user
          * @description Revoking an owner-marked assignment would
          *     destroy the tenant's envelope anchor — rejected.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing
+         *     and answers `200` with `deduplicated: true` and `{ user_name, role_name }`.
          */
         delete: operations["deleteRoleAssignment"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change when a role assignment ends
+         * @description The one thing a held assignment's holder may change: its expiry.
+         *     `expires_at: null` makes the grant permanent. Only an assignment
+         *     that currently grants its role (active and not expired) is
+         *     changed; one that has expired or was deactivated is `404`, and is
+         *     given again by `POST` — a new grant, with its own grantor and date.
+         *     An owner-marked assignment is platform-managed and refused.
+         *
+         *     A grant of a role that approves a section of the contract and ends
+         *     was approved until then: it is not made permanent or made to end
+         *     later while someone other than the user and the caller approves
+         *     that section (409 `approver_grant_not_lengthened`). Revoke it and
+         *     grant it again, which waits for the section's approvers. Ending it
+         *     sooner is never refused.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it writes nothing
+         *     and answers `200` with `deduplicated: true` and the assignment as it now
+         *     stands, or `{ user_name, role_name }` once it no longer grants its role.
+         */
+        patch: operations["updateRoleAssignment"];
         trace?: never;
     };
     "/runtime/conversation/send": {
@@ -934,6 +1880,24 @@ export interface paths {
          * @description Service endpoint — not CRUD-derivable. The LLM proposes an intent; the
          *     server validates it against the tenant contract and executes it
          *     via MCP tools.
+         *
+         *     A turn outlives its request. Once the turn has kept the
+         *     person's turn with its answer `pending`, it answers `202`
+         *     (`ConversationTurnAccepted`) and is worked after the answer; the
+         *     answer settles in place under `turn_number`, read by
+         *     `GET /runtime/conversation/sessions/{session_key}/turns/{turn_number}`
+         *     (and announced by `conversation.turn_created` on
+         *     `GET /runtime/events/stream`), and the challenge the turn left pending
+         *     by `GET /runtime/conversation/sessions/{session_key}`. A refusal from
+         *     then on is read from the settled answer, never from a status: the
+         *     statuses below are answered only for a turn refused before it kept
+         *     the person's turn. A turn refused after that and before it acted (for
+         *     example `MODEL_UNAVAILABLE`, `NO_LLM_SERVICE_ANSWERED`,
+         *     `INTENT_NOT_COMPILED`, or a token ceiling one call of the turn met)
+         *     settles `failed` with that code as `failure_code`; one refused after
+         *     it acted settles `failed` with `TURN_INTERRUPTED`, since what it did
+         *     happened. A turn that cannot keep the person's turn is answered `200`
+         *     with its reply, as before.
          *
          *     Sessions and services:
          *       - Sessions are not created lazily — `session_key` MUST refer
@@ -954,15 +1918,33 @@ export interface paths {
          *             swapped to another service.
          *           - `INTENT_OUT_OF_SCOPE`: the LLM emitted an intent outside the
          *             session's scope partition (a backstop check). NOT an HTTP status
-         *             — this one arrives as a `200` turn body with `success: false`
-         *             and `error` naming it, because the turn happened and its
-         *             OUTCOME is the refusal.
+         *             — the turn happened and its OUTCOME is the refusal, written
+         *             as the settled answer's reply.
          *           - `NO_CREDENTIAL_CONFIGURED` (412): the resolved service has
          *             no credential configured.
          *           - `CREDENTIAL_UNREADABLE` (412): the resolved service HAS a
          *             stored credential and it cannot be parsed. A different
          *             action from the one above — re-set a corrupt credential
          *             rather than create a missing one.
+         *           - `MODEL_UNAVAILABLE` (412): the provider answered that it does
+         *             not serve the model the resolved service names. The contract
+         *             names a model to fix; the turn is not moved to another service.
+         *             An identified caller's `message` names the model and the
+         *             provider. A turn that already acted answers `200` instead.
+         *           - `NO_LLM_SERVICE_ANSWERED` (503): every service the turn could
+         *             stand on failed it — its provider was out, answered a reply
+         *             that is not the reply's shape, or cut its answer off at the
+         *             call's bound — and the turn has nothing true to
+         *             show without the model (an off-topic message, or an in-scope
+         *             one the turn could not compile). One code for
+         *             every cause. The turn acted on nothing and keeps no assistant
+         *             reply, so it may be sent again. A turn with a result answers
+         *             `200` with that result instead, and a turn that acted answers
+         *             `200` with what it did.
+         *           - `INTENT_NOT_COMPILED` (502): a service answered the turn's
+         *             compilation threw and no intent came of it (a model that
+         *             answered outside the protocol is a clarification, not this). The turn acted on nothing and keeps no
+         *             assistant reply, so it may be sent again; the surface words it.
          *           - `PROVIDER_NOT_ALLOWED` (403): the resolved service's provider
          *             is outside the tenant's plan bounds.
          *           - `NO_AUTHORIZED_LLM_SERVICE` (403): the actor holds `use` on
@@ -973,12 +1955,173 @@ export interface paths {
          *           - `CONVERSATION_TURN_LIMIT` (429): the per-role turn cap for this
          *             session or day is reached.
          *           - `CONVERSATION_TOKEN_LIMIT` (429): the per-role token ceiling is
-         *             reached — per-session, per-actor-day or per-role-day.
+         *             reached — per-session, per-actor day or month, or per-role day or
+         *             month — or one call of the turn would pass it. A `hard` cap also
+         *             answers it when its window cannot be measured.
          *             A channel party is not a separate case: it is counted by these
          *             same two limits, under its party identity.
          *           - `BAD_REQUEST` (400): the body failed its schema.
          */
         post: operations["runtimeConversationSend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/conversation/confirmations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `pending_confirmation.id` the previous turn answered with. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide on the confirmation a conversation turn left pending
+         * @description Service endpoint. The one structured way a conversation satisfies a
+         *     contract-required confirmation (a `confirmation` or `approval` block). On `confirm` the
+         *     runtime replays the write the challenge paused, with the token bound to
+         *     it, or resumes the flow paused on it; on `decline` it clears the
+         *     challenge and ends a paused flow. No model reads anything to get there:
+         *     a model's re-emission of the write is never consent, and is answered
+         *     with a fresh challenge.
+         *
+         *     A text channel reaches the same decision by replying the challenge's
+         *     `code` through `POST /runtime/conversation/send` (`CONFIRM <code>` or
+         *     `CANCEL <code>`, exactly), which the runtime matches before any model
+         *     runs.
+         *
+         *     The challenge is one-shot: a decision clears it, and a re-challenge
+         *     (for example, after the bound token expired) mints a new `id`. Of two
+         *     decisions racing on one challenge, exactly one is recorded and carried
+         *     out; the other is answered `CONFIRMATION_NOT_PENDING` before any limit
+         *     is charged. The turn runs under the same session, ownership, limit and
+         *     audit rules as `send`.
+         *
+         *     A decision is a turn like `send`'s, and is answered `202` the same way
+         *     once the turn kept it: the answer settles under `turn_number`, a
+         *     re-challenge is read from the session, and a refusal after the `202`
+         *     is read from the settled answer as for `send`. The statuses below are
+         *     answered only before that.
+         *
+         *     A decision carries no message. The session's history keeps it in the
+         *     actor's language (the turn's resolved locale: `Confirmar` / `Cancelar`
+         *     in Spanish, `Confirm` / `Cancel` in English), never as the wire value,
+         *     and the reply is written after those words. `conversation_turn_seq`
+         *     answers the number it was kept as, so a client that showed the person
+         *     its own label for the control replaces it with that row.
+         *
+         *     A `confirm` the runtime can no longer carry out (the paused flow is gone,
+         *     or the paused write cannot be replayed) is answered with a reply that
+         *     says so, executes nothing and records no consent. A recorded
+         *     decision that is then not carried out (the flow engine refuses the
+         *     resume, the floor re-challenges or refuses the write, or a limit refuses
+         *     the turn) is followed in the `confirmations` chain by a
+         *     `confirmation.not_carried_out` event naming the reason.
+         *
+         *     Possible error codes:
+         *       - `CONFIRMATION_NOT_PENDING` (404): no challenge with this `id` is
+         *         pending in the session. One answer for none pending, another id,
+         *         one already decided, and a contract-scope session (which never has
+         *         one). Answered before the turn/token limits are charged and before
+         *         anything is added to the session's history.
+         *       - `SESSION_NOT_FOUND` (404): unknown, retired or not-owned `session_key`.
+         *       - Once the decision names the pending challenge, the turn resolves the
+         *         session's assistant service, so the service refusals `send` publishes
+         *         arrive here too, with the same statuses: `UNKNOWN_LLM_SERVICE` (404),
+         *         `LLM_SERVICE_UNAUTHORIZED` (403), `SESSION_PINNED_SERVICE_UNAUTHORIZED`
+         *         (403), `NO_CREDENTIAL_CONFIGURED` (412), `CREDENTIAL_UNREADABLE` (412),
+         *         `PROVIDER_NOT_ALLOWED` (403) and `NO_AUTHORIZED_LLM_SERVICE` (403).
+         *         None of them executes the decision.
+         *       - `MODEL_UNAVAILABLE` (412): as for `send` — the provider does not serve
+         *         the model the session's service names.
+         *       - `CONVERSATION_TURN_LIMIT`, `CONVERSATION_TOKEN_LIMIT` (429): as for `send`.
+         *       - `BAD_REQUEST` (400): the body failed its schema.
+         */
+        post: operations["runtimeConversationConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/confirmations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The writes an external agent is waiting on your decision for
+         * @description Service endpoint. A client of the MCP server can be a model, so when a
+         *     contract's guard that asks a human fires on its call it is handed no token
+         *     (`regulatory`): the write is held on the server, for a person to decide.
+         *     This lists the held writes the caller may decide: their own, and, where
+         *     every guard that fired is one a role of theirs holds `approve` on,
+         *     someone else's. An identity that is no person, such as an API key, may
+         *     decide nothing and lists nothing.
+         */
+        get: operations["listRuntimeConfirmations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/confirmations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `id` a list of pending confirmations gave. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide a write an external agent is waiting on
+         * @description Service endpoint. On `confirm` the runtime records the decision in the
+         *     `confirmations` chain, then replays the held write with its bound token,
+         *     and the floor re-runs the whole gate. On `decline` it records the decision
+         *     and runs nothing. The decision is one-shot. A token addressed to the MCP
+         *     server is refused here, so no client of that server decides what it raised.
+         *
+         *     The outcome says what happened: `carried_out`, `declined`, `not_carried_out`
+         *     (the decision is recorded and the floor refused or asked again),
+         *     `approved` (the approval is counted and the write stays held: a check's
+         *     `approvers` needs more distinct people, and nothing ran yet), or
+         *     `expired` (past its deadline, or a subject of the write was erased: it can
+         *     no longer be carried out, and nothing ran). The deadline is the token's or
+         *     the strictest `approval.timeout_seconds` of the guards that fired, whichever
+         *     is first. The same person confirming again counts once.
+         *
+         *     Sent again under its `Idempotency-Key` once decided, it decides nothing and
+         *     answers `200`, `deduplicated: true`, with what became of the first decision,
+         *     never `CONFIRMATION_NOT_PENDING`. A decision refused before it was recorded
+         *     holds no key, so its retry runs; an `expired` answer recorded nothing, so
+         *     its retry is answered as the challenge then stands.
+         *
+         *     Possible error codes:
+         *       - `CONFIRMATION_NOT_PENDING` (404): no challenge with this `id` is one
+         *         this caller may decide. One answer for none, someone else's, and one
+         *         already decided.
+         *       - `idempotent_write_in_progress` (409): sent again under its key while
+         *         the write the first decision confirmed is still being carried out.
+         *         Nothing was decided again; send it again under the same key after
+         *         `Retry-After` for the outcome (`@zarel-ai/sdk` does so itself).
+         *       - `BAD_REQUEST` (400): the body failed its schema.
+         */
+        post: operations["decideRuntimeConfirmation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1019,6 +2162,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runtime/channels/directives/claimable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The egress directives the credential's channel may claim now (channel-ops)
+         * @description Service endpoint — the durable half of the `subscribe` capability. Channel-ops route:
+         *     `channel`-class credential only.
+         *
+         *     Answers the credential's OWN `(tenant, channel)` directives that are `pending`, or
+         *     `claimed` under an expired lease, oldest first (at most 100): what an adapter reads on
+         *     connect and after a gap, so a directive created while it was away, or put back by an
+         *     expired lease, is found without a notification. Metadata only — the body is fetched,
+         *     and the directive claimed, by `GET /runtime/channels/directives/{id}/content`. A
+         *     directive `sending` is never listed: it may have left, and is never sent again.
+         */
+        get: operations["runtimeChannelsClaimable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runtime/channels/directives/stream": {
         parameters: {
             query?: never;
@@ -1052,6 +2223,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runtime/channels/directives/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Egress directive id */
+                id: components["parameters"]["ChannelDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Who an egress directive is for, read before its fetch claims it (channel-ops)
+         * @description Service endpoint. Channel-ops route: `channel`-class credential only.
+         *
+         *     Answers a directive's metadata (the pseudonymous `recipient_ref`, its status), and claims nothing. The stream announces a
+         *     directive's id and nothing else, and `GET /runtime/channels/directives/{id}/content` renders a template's body in a locale
+         *     a transport's word on the person can decide: this is how an adapter learns which party the word is to be asked of.
+         *     A directive addressed to another channel is 403.
+         */
+        get: operations["runtimeChannelsDirective"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runtime/channels/directives/{id}/content": {
         parameters: {
             query?: never;
@@ -1069,10 +2268,14 @@ export interface paths {
          *
          *     **fetch = claim**: this single call takes the delivery lease AND
          *     returns the turn body. Notify-then-fetch forces every send through
-         *     here, which is what keeps the capability set closed at four (there is
-         *     no separate `claim` op). The lease is keyed by the credential's `jti`
-         *     (its stable lease identity) and expires after a bounded TTL, so a dead
-         *     adapter cannot strand a directive.
+         *     here, so there is no separate `claim` op. Each claim mints its own
+         *     `lease_token`, answered here, which `sending` and `send-result` present;
+         *     it is never the credential's `jti`, so a transition sent again under an
+         *     earlier claim is refused rather than taken as a later one's. The lease
+         *     expires after a bounded TTL, so a dead adapter cannot strand a directive.
+         *     A fetch of a directive held under a live lease is `409`, the caller's own
+         *     included: a fetch whose answer was lost waits for its lease to expire and
+         *     the directive to be offered again.
          *
          *     A directive addressed to another channel is 403 — never readable.
          *     The response is a **bare** body (no `{success,data}`
@@ -1081,6 +2284,46 @@ export interface paths {
         get: operations["runtimeChannelsFetch"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/channels/directives/{id}/sending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Egress directive id */
+                id: components["parameters"]["ChannelDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a claimed directive as being handed to the provider (channel-ops)
+         * @description Service endpoint — the `sending` capability. Channel-ops route:
+         *     `channel`-class credential only.
+         *
+         *     The adapter calls this, under the lease it holds, immediately before it
+         *     hands the directive to the provider, and sends only after it answers.
+         *     From here a lost lease is never re-sent: the outbox sweep turns a
+         *     `sending` directive whose lease expired into `unknown`, because the
+         *     provider may have the message, and the provider's own status settles it
+         *     (`provider-status`). The body is the `lease_token` the fetch answered.
+         *     Sent again under the same lease it refreshes the lease, which is how a
+         *     send in flight keeps it; under an earlier claim's lease it is `409`.
+         *     It declares the `Idempotency-Key` header and keeps no ledger row for
+         *     it: an attempt sent again repeats nothing under its own claim and is
+         *     refused under a later one. The response is a **bare** body.
+         *
+         *     Possible 4xx codes:
+         *       - `idempotency_key_invalid` (400): the `Idempotency-Key` header is not 64 lowercase hex characters.
+         *       - 400: the body is not `{ lease_token }`.
+         */
+        post: operations["runtimeChannelsSending"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1104,9 +2347,13 @@ export interface paths {
          * @description Service endpoint — the `report`
          *     capability. Channel-ops route: `channel`-class credential only.
          *
-         *     **report = ack**: the terminal transition plus the lease release.
-         *     Idempotent under redelivery — re-reporting an already-terminal
-         *     directive returns its existing status unchanged.
+         *     **report = ack**: the send's outcome plus the lease release, from
+         *     `claimed` or `sending`. `unknown` reports a send that left and got no
+         *     answer that said whether the provider has it: it is never retried, and
+         *     the provider's own status settles it. Idempotent under redelivery —
+         *     re-reporting a directive already `sent`, `failed` or `unknown` returns
+         *     its existing status unchanged. So does re-reporting `deferred`
+         *     to a send reported `deferred` and still `deferred`.
          *
          *     A terminal report also appends a `channel.egress` boundary entry to
          *     the `channels` hash chain, metadata-only.
@@ -1114,12 +2361,553 @@ export interface paths {
          *     an address-shaped value is refused by the audit schema
          *     and the entry is skipped rather than leaking an address.
          *
-         *     A directive belonging to another channel is 403; a lost lease
-         *     is 409, so the adapter aborts rather than assuming success. The
-         *     response is a **bare** body (no `{success,data}` envelope); the SDK
-         *     returns it whole.
+         *     A directive belonging to another channel is 403; a lost lease, or the
+         *     lease of an earlier claim, is 409, so the adapter aborts rather than
+         *     assuming success. It declares the `Idempotency-Key` header and keeps
+         *     no ledger row for it: an attempt sent again after its report landed is
+         *     answered the directive as it stands, and one under an earlier claim's
+         *     lease is 409. The response is a **bare** body (no `{success,data}`
+         *     envelope); the SDK returns it whole.
+         *
+         *     Possible 4xx codes:
+         *       - `idempotency_key_invalid` (400): the `Idempotency-Key` header is not 64 lowercase hex characters.
          */
         post: operations["runtimeChannelsReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/channels/directives/{id}/provider-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Egress directive id */
+                id: components["parameters"]["ChannelDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report the provider's own status for a directive's message (channel-ops)
+         * @description Service endpoint — the `provider-status` capability. Channel-ops route:
+         *     `channel`-class credential only.
+         *
+         *     The provider's status for a message the adapter sent, by the directive
+         *     id the adapter handed the provider as the message's callback data, which
+         *     every status echoes. It settles a directive whose send left with no
+         *     answer — `sending` or `unknown`: `sent`, `delivered` and `read` make it
+         *     `sent`, `failed` makes it `failed`, attested by the provider — and
+         *     appends its own `channel.egress` entry to the `channels` hash chain,
+         *     naming the status it settles (the earlier entry is not touched). For a
+         *     directive in any other status it changes nothing and answers the status
+         *     as it stands. `provider_message_id` must not be address-shaped. The
+         *     response is a **bare** body.
+         */
+        post: operations["runtimeChannelsProviderStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/channels/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The credential's channel's templates and the provider's approval of each (channel-ops)
+         * @description Service endpoint. Channel-ops route: `channel`-class credential only, scoped to the credential's own channel.
+         *     Answers each live template the contract declares on the channel (id, version, variables, category) and, for each locale it has a body in, that body with the
+         *     approval the provider last reported for that locale of the version. The adapter submits to the provider what it was never `submitted`,
+         *     and keeps the rest in sync. The contract is the one source of a template's text.
+         */
+        get: operations["runtimeChannelsTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/channels/templates/{id}/versions/{version}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Report the provider's approval of a template version (channel-ops)
+         * @description Service endpoint. Channel-ops route: `channel`-class credential only. The state the provider reports for one template version
+         *     of the credential's channel, read from its status call or its template status webhook. A state: sent again it writes the same
+         *     state. A template the channel does not declare is `404`. The response is a **bare** body.
+         */
+        put: operations["runtimeChannelsTemplateApproval"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/payments/directives/claimable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The payment directives the credential's service may claim now (payments transition)
+         * @description Service endpoint of the payments transition: `payments`-class credential only, scoped to the
+         *     credential's service (the service is read off the verified credential, never off the
+         *     request). Answers the directives that are `pending`, or `claimed` under an expired lease,
+         *     oldest first (at most 100). This is the durable half of discovery: the stream only says
+         *     "look", and a notification lost loses nothing because this read still holds the
+         *     directive. A directive `sending` is never listed: it may have reached the provider, and
+         *     is never asked for twice.
+         */
+        get: operations["runtimePaymentDirectivesClaimable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/payments/directives/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * SSE liveness stream of new payment directives (payments transition)
+         * @description Service endpoint of the payments transition: `payments`-class credential only. Server-side
+         *     filtered to the credential's OWN `(tenant, service)`: a subscriber never observes another
+         *     service's directive. Notification transport ONLY — a directive's durability does not
+         *     depend on the stream, so a missed frame is never a lost directive; the payments transition reads
+         *     `GET /runtime/payments/directives/claimable` on connect and on each frame.
+         *
+         *     The wire is a `text/event-stream` carrying `payment.directive_created` frames whose `data`
+         *     is `{directive_id}` — an id, never a request. A `:heartbeat` comment is emitted every 30
+         *     seconds to keep the connection alive.
+         */
+        get: operations["runtimePaymentDirectivesStream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/payments/directives/{id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Payment directive id */
+                id: components["parameters"]["PaymentDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim a payment directive under a lease of its own (payments transition)
+         * @description Service endpoint of the payments transition: `payments`-class credential only, scoped to the
+         *     credential's service. A `pending` directive, or a `claimed` one whose lease expired, is
+         *     claimed under a `lease_token` minted for this claim and answered here, with what to ask
+         *     the provider and for which ledger records. Every later step of this claim presents it.
+         *
+         *     It declares the `Idempotency-Key` header and holds it, with the lease it minted: sent
+         *     again under the same key, it answers that same lease (`deduplicated: true`) while this
+         *     claim still holds the directive `claimed`, and `409 lease_lost` once it was marked
+         *     `sending`, a later claim holds it, or it settled. It never answers another claim's lease. A directive of another service
+         *     is `404`, as one that does not exist.
+         *
+         *     Possible 4xx codes:
+         *       - `idempotency_key_invalid` (400): the `Idempotency-Key` header is not 64 lowercase hex characters.
+         *       - `payment_directive_not_found` (404): no directive of the credential's service by that id.
+         *       - `not_claimable` (409): a live lease holds it, or it is past claiming.
+         *       - `lease_lost` (409): sent again under its key, once its claim no longer holds the directive.
+         */
+        post: operations["runtimePaymentDirectivesClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/payments/directives/{id}/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Payment directive id */
+                id: components["parameters"]["PaymentDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renew the lease of a claimed or sending payment directive (payments transition)
+         * @description Service endpoint of the payments transition: `payments`-class credential only, scoped to the
+         *     credential's service. Renews the lease of a `claimed` or `sending` directive under the
+         *     `lease_token` its claim minted, its status unchanged, so a claim still being worked is not
+         *     offered again when its TTL passes. It declares the `Idempotency-Key` header and keeps no
+         *     ledger row for it: sent again it renews again under its own claim's lease, and is refused
+         *     under a later one.
+         *
+         *     Possible 4xx codes:
+         *       - `idempotency_key_invalid` (400): the `Idempotency-Key` header is not 64 lowercase hex characters.
+         *       - `invalid_body` (400): the body is not `{ lease_token }`.
+         *       - `payment_directive_not_found` (404): no directive of the credential's service by that id.
+         *       - `lease_lost` (409): the directive is not held under this lease.
+         */
+        post: operations["runtimePaymentDirectivesHeartbeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/payments/directives/{id}/sending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Payment directive id */
+                id: components["parameters"]["PaymentDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a claimed payment directive as being sent to the provider (payments transition)
+         * @description Service endpoint of the payments transition: `payments`-class credential only, scoped to the
+         *     credential's service. The payments transition calls this under its lease immediately before it calls the
+         *     provider, and calls only after it answers `200`. From here an expired lease settles the
+         *     directive `unknown`, never `pending`: a request that may have reached the provider is never
+         *     asked for again, and only the provider's own word settles it (`provider-status`). Sent again
+         *     under the same lease it renews the lease, which is how a call in flight keeps it. It declares
+         *     the `Idempotency-Key` header and keeps no ledger row for it.
+         *
+         *     Possible 4xx codes:
+         *       - `idempotency_key_invalid` (400): the `Idempotency-Key` header is not 64 lowercase hex characters.
+         *       - `invalid_body` (400): the body is not `{ lease_token }`.
+         *       - `payment_directive_not_found` (404): no directive of the credential's service by that id.
+         *       - `lease_lost` (409): the directive is not held under this lease — do not call the provider.
+         */
+        post: operations["runtimePaymentDirectivesSending"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/payments/directives/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Payment directive id */
+                id: components["parameters"]["PaymentDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report what the provider answered a payment directive's call (payments transition)
+         * @description Service endpoint of the payments transition: `payments`-class credential only, scoped to the
+         *     credential's service. The call's answer, under the lease, from `claimed` or `sending`, and
+         *     the lease is released: `accepted` settles the directive `sent` and records what the provider
+         *     created (its `provider_ref`, and a checkout's page and expiry, together), `refused` settles
+         *     it `failed` with the provider's `refusal_code`, and `unknown` settles it `unknown` with
+         *     nothing, for the provider's own word to settle. The settlement is chained
+         *     `payment.directive_reported` in the `payments` log, attested by the payments transition, holding the
+         *     digest of what was recorded. A report to a directive already settled is answered as it
+         *     stands. It declares the `Idempotency-Key` header and keeps no ledger row for it.
+         *
+         *     A `refused` call is also the settlement of the payment it was for, since the provider sends
+         *     no event for it: in the same transaction, the payment is settled as its kind declares (a
+         *     checkout `checkout_failed`, a refund `failed`) and the block's outcome for it is applied, as
+         *     a provider's event is (payments §10), chained `payment.event_applied` or
+         *     `payment.outcome_refused`. Only a report that settles the directive settles the payment.
+         *
+         *     An `accepted` call is a word on the payment too, carried out the same way: in the same
+         *     transaction, the payment moves as its kind declares — a checkout still `pending_checkout`
+         *     moves to `checkout_open`, holding its page, `provider_ref` and expiry — owing no outcome and
+         *     chained `payment.event_applied`; a refund, a change or a cancellation moves nothing until the
+         *     provider's event. It never settles the payment, and only a report that settles the directive
+         *     moves it. An `unknown` report moves nothing of the payment.
+         *
+         *     Possible 4xx codes:
+         *       - `idempotency_key_invalid` (400): the `Idempotency-Key` header is not 64 lowercase hex characters.
+         *       - `invalid_body` (400): the body is not one of the three answers as described.
+         *       - `report_does_not_fit_kind` (400): an accepted checkout that reports no page, or an accepted
+         *         refund, change, cancellation or reconciliation that reports one.
+         *       - `payment_directive_not_found` (404): no directive of the credential's service by that id.
+         *       - `lease_lost` (409): the directive is held under another claim's lease, or none.
+         */
+        post: operations["runtimePaymentDirectivesReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/payments/directives/{id}/provider-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Payment directive id */
+                id: components["parameters"]["PaymentDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report the provider's own word on a payment directive's call (payments transition)
+         * @description Service endpoint of the payments transition: `payments`-class credential only, scoped to the
+         *     credential's service. The provider's own word on a call that may have reached it, by the
+         *     directive id the payments transition handed it as its reference: it settles a `sending` or `unknown`
+         *     directive `sent` or `failed`, chained `payment.directive_reported` attested by the provider.
+         *     For a directive in any other status it changes nothing and answers the status as it stands.
+         *
+         *     `failed` is a refusal of the call, and so the settlement of the payment it was for: in the
+         *     same transaction, the payment is settled as its kind declares (a checkout `checkout_failed`,
+         *     a refund `failed`) and the block's outcome for it is applied, as a provider's event is
+         *     (payments §10). Only a word that settles the directive settles the payment.
+         *
+         *     Possible 4xx codes:
+         *       - `invalid_body` (400): the body is not `{ status: sent | failed }`.
+         *       - `payment_directive_not_found` (404): no directive of the credential's service by that id.
+         */
+        post: operations["runtimePaymentDirectivesProviderStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/payments/directives/{id}/held": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Payment directive id */
+                id: components["parameters"]["PaymentDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Whether a payment directive is being sent under a lease now (transition-custody, for the payments transition)
+         * @description Service endpoint of the payments transition's credential: `payments`-class credential only, scoped
+         *     to the credential's service. Answers whether the directive is `sending` under the lease
+         *     presented, its heartbeat inside the lease's life, and the provider the directive's service
+         *     declares now. It reads and writes nothing else. transition-custody asks it, presenting the payments transition's
+         *     own credential, before it opens the service's API key for that call: the key is handed out
+         *     only once the payments transition marked the directive `sending`, from which a lost lease settles `unknown`
+         *     and never hands the directive to another claim, and only while that claim may make the call.
+         *
+         *     Possible 4xx codes:
+         *       - `invalid_body` (400): the body is not `{ lease_token }`.
+         *       - `payment_directive_not_found` (404): no directive of the credential's service by that id.
+         *       - `payment_service_not_declared` (404): the credential's service was removed since the
+         *         credential was verified.
+         *       - `lease_lost` (409): the directive is not `sending` under this lease now: not yet marked,
+         *         another claim's lease, a released one, or one past its life.
+         */
+        post: operations["runtimePaymentDirectivesHeld"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/payments/service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The payments credential's own service and the provider it declares (transition-custody, for the payments transition)
+         * @description Service endpoint of the payments transition's credential: `payments`-class credential only. Answers
+         *     the `payments.services[]` entry the credential names and the provider it declares now, read
+         *     live. transition-custody asks it, presenting the payments transition's own credential, before it opens the
+         *     service's webhook signing secret to verify a provider's webhook to that service.
+         *
+         *     Possible 4xx codes:
+         *       - `payment_service_not_declared` (404): the credential's service was removed since the
+         *         credential was verified.
+         */
+        get: operations["runtimePaymentServiceGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/payments/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply a provider's event to the payment it settles (payments transition)
+         * @description Service endpoint of the payments transition: `payments`-class credential only, for the credential's
+         *     service and never one the body names. One event a provider reported, normalized by its
+         *     adapter, applied in one transaction: the event's key `(tenant, service, event_id)` is taken
+         *     before anything is judged, the payment its `reference` (the directive's id) names is moved
+         *     as the ledger declares for its kind, and the outcome the block that opened it owes is applied
+         *     with the move, as the role `payments` through the floor; a refused outcome leaves the payment
+         *     settled and records `outcome_status: refused`. The provider's signature is verified by the
+         *     payments transition, which holds the provider's credentials; the runtime holds none.
+         *
+         *     It declares the `Idempotency-Key` header and keeps no ledger row for it: the provider's event
+         *     id is the key. A redelivery is answered what the first delivery was, with `duplicate: true`. The payments transition redelivers a `503`, which kept
+         *     nothing of the event: the runtime is applying as many events as it holds connections for, a
+         *     fault of the platform, or a world that moved while the outcome was judged.
+         *
+         *     Possible 4xx codes:
+         *       - `idempotency_key_invalid` (400): the `Idempotency-Key` header is not 64 lowercase hex characters.
+         *       - `invalid_body` (400): the body is not a normalized payment event.
+         *       - `payment_event_record_not_found` (404): the event's `reference` names no directive of the
+         *         credential's service whose kind the event's type settles.
+         *       - `provider_event_reused` (409): the event id was delivered for another type of event, or
+         *         naming another payment.
+         *       - `payment_event_not_opened` (422): the event settles a kind of payment this runtime does
+         *         not open yet.
+         */
+        post: operations["runtimePaymentEventsApply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/channels/directives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tenant's channel egress directives (operator read)
+         * @description The channel egress outbox, newest first, optionally of one `status`:
+         *     which replies were sent, refused by the provider (`failed`), retired as
+         *     undeliverable (`dead`), or left with no answer (`unknown`) and wait for
+         *     the provider's own status. Metadata only — a pseudonymous
+         *     `recipient_ref` and a `content_ref` digest; no address, no body, no
+         *     session key.
+         *
+         *     Authorization: the `view_channel_directives` runtime-system action. A
+         *     caller without it receives an opaque `404`, decided before the query
+         *     is read. Tenant is taken from the verified JWT. Not a channel-ops route:
+         *     a channel credential is refused here.
+         */
+        get: operations["runtimeChannelDirectivesList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/payments/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what payments left unsettled (operator read)
+         * @description The payment issues, newest first: an outcome a settlement owed and the write
+         *     floor refused (the payment stays `succeeded`, recorded `outcome_status:
+         *     refused`), and a directive whose call to the provider `failed` or has no
+         *     answer (`unknown`) and whose payment no word of the provider settled. Ids,
+         *     states and kinds only — no address, no checkout URL, no provider reference.
+         *
+         *     Authorization: the `view_payment_issues` runtime-system action. A caller
+         *     without it receives an opaque `404`, decided before the query is read.
+         *     Tenant is taken from the verified JWT.
+         */
+        get: operations["runtimePaymentIssuesList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/payments/transactions/{id}/retry-outcome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run again the outcome a settled charge owed and the write floor refused
+         * @description A provider's event that settled a charge left it `succeeded` with `outcome_status: refused`
+         *     when the record it pays for no longer admitted the transition. This applies the outcome again, in
+         *     one transaction with the charge's row locked first: the outcome is read off the contract in
+         *     force and applied through the floor as the role `payments`, the asking person being the
+         *     actor of the verdicts and of the `payments` chain record (`payment.event_applied`, or
+         *     `payment.outcome_refused` when it is refused again). Only a charge its own directive opened,
+         *     that no subscription holds and no refund is taken against, is retried here.
+         *
+         *     It declares no `Idempotency-Key`: sent again after it applied, the charge records no refused
+         *     outcome and the retry is refused `payment_outcome_not_retryable`, writing nothing, so a
+         *     client that lost the first answer reads the charge to learn it. A `503` kept nothing: ask again.
+         *
+         *     Authorization: the `retry_payment_outcome` runtime-system action. A caller without it
+         *     receives an opaque `404`, decided before the path is read. Tenant is taken from the verified JWT.
+         *
+         *     Possible 4xx codes:
+         *       - `payment_transaction_not_found` (404): the caller does not hold `retry_payment_outcome`
+         *         (opaque), or the id names no payment transaction.
+         *       - `payment_outcome_not_retryable` (409): the charge records no refused outcome, or it is not
+         *         one this door runs again.
+         */
+        post: operations["runtimePaymentOutcomeRetry"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1139,11 +2927,12 @@ export interface paths {
          *     Includes entity-CRUD tools (list_*, create_*, get_*, update_*, delete_*)
          *     and — for every (entity, field) whose contract declares a non-empty
          *     `transitions[]` block and for which the user's roles intersect
-         *     `R(entity, field)` — the dynamic state-machine trio:
+         *     `R(entity, field)` — the dynamic state-machine pair:
          *       - request_{entity}_{field}_transition
-         *       - resolve_{entity}_{field}_transition_request
-         *       - list_{entity}_{field}_pending_transition_requests
-         *     Structured per-trio metadata lives in `UserToolCatalog.transitions`.
+         *       - list_{entity}_{field}_pending_approval_requests
+         *     No tool decides an approval request: a person decides it on
+         *     `PATCH /runtime/approval-requests/{id}`.
+         *     Structured per-pair metadata lives in `UserToolCatalog.transitions`.
          */
         get: operations["runtimeToolsList"];
         put?: never;
@@ -1195,9 +2984,15 @@ export interface paths {
          * MCP streamable-HTTP transport endpoint (stateless JSON-RPC)
          * @description Stateless MCP "Streamable HTTP" transport. Each POST carries one MCP
          *     JSON-RPC message; the server replies either application/json or a
-         *     text/event-stream (its choice per request). Authenticated by the same
-         *     runtime tenant JWT as the REST API (aud='runtime-api',
-         *     token_class='tenant'), bound to the {tenant}.zarel.ai subdomain.
+         *     text/event-stream (its choice per request). Served by the MCP server,
+         *     an OAuth protected resource of its own (`https://{tenant}.zarel.ai/v1/runtime/mcp`):
+         *     it accepts a runtime-class token addressed to it (aud='mcp-server',
+         *     token_class='runtime'), issued by the tenant's identity provider and bound
+         *     to the {tenant}.zarel.ai host. A REST token (aud='runtime-api') is refused,
+         *     as an MCP token is by every other path of this document. Its Protected
+         *     Resource Metadata (RFC 9728) is served at the host's root, at
+         *     `/.well-known/oauth-protected-resource/v1/runtime/mcp`, and names the
+         *     tenant's identity provider as its authorization server.
          *     There is no GET /runtime/mcp/stream SSE path.
          */
         post: operations["runtimeMcp"];
@@ -1239,8 +3034,51 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Invoke a tool directly by name */
+        /**
+         * Invoke a tool directly by name
+         * @description A tool the caller's own surface holds is invoked by name. A tool that WRITES — `assign_role`,
+         *     `set_role_expiry`, `revoke_role` and `recompute_entity` — is declared through the write boundary
+         *     and carried out as its REST twin (`POST /runtime/roles/assignments`,
+         *     `PATCH` and `DELETE /runtime/roles/assignments/{user_name}/{role_name}`,
+         *     `POST /runtime/entities/{entity_name}/recompute`): the same authority, the same
+         *     `Idempotency-Key` (one key means one write on either door), the same replay, and the twin's own
+         *     answer and status — `201` for a grant, `202` with the job for a recompute, a refusal as the twin
+         *     refuses. A parameter such a tool does not take is refused with `400`, never dropped. Every other
+         *     tool answers `200` with its result and holds no key: an `Idempotency-Key` sent for one is refused
+         *     `400 idempotency_key_not_honoured`, never accepted and ignored. A tool call is judged by its twin,
+         *     so a role change it makes is recorded with the twin's origin (`api`), not `tool`.
+         *
+         *     `POST /runtime/mcp` (Streamable HTTP) takes no key: MCP gives a client none.
+         */
         post: operations["runtimeToolsCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/anonymous": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open the Desk's anonymous session
+         * @description Public, on the tenant host. The visitor's browser-session id — the `__Host-zarel_browser_session`
+         *     cookie when it carries a well-formed one, else a fresh one this call sets — is relayed to the
+         *     shard's transition custody, which derives the visitor's pseudonymous party under the tenant's
+         *     transition-custody key and mints an anonymous party token bound to the `desk` channel. runtime-api mints
+         *     none of it. A credential presented with the request is ignored.
+         *
+         *     `503 service_unavailable` (`ANONYMOUS_SESSION_UNAVAILABLE`) means the tenant's transition-custody
+         *     secrets are not ready — the shard reconciles them on that refusal. `502 internal_error`
+         *     (`CUSTODY_UNREACHABLE`) means the custody hop itself failed.
+         */
+        get: operations["getAnonymousSession"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1254,77 +3092,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Liveness / readiness check */
+        /**
+         * Liveness / readiness check
+         * @description A BARE body, not the `{success, data}` envelope: it is what a liveness probe and the Dashboard's Observability page read, and it was published as an envelope it never was, so the generated client refused every answer as malformed.
+         */
         get: operations["getHealth"];
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/metrics": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Operational metrics snapshot */
-        get: operations["getMetrics"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api-keys": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List API keys (masked metadata)
-         * @description Returns a **bare** array of masked key metadata — the SDK returns it
-         *     whole.
-         */
-        get: operations["listApiKeys"];
-        put?: never;
-        /**
-         * Create an API key
-         * @description The response is a **bare** body carrying
-         *     the one-time plaintext `key`; the SDK returns it whole.
-         */
-        post: operations["createApiKey"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api-keys/{key_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                key_id: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Revoke an API key
-         * @description Returns a **flat** `{success:true}` ack (no `data`, not
-         *     envelope-wrapped) — the SDK returns it whole.
-         */
-        delete: operations["deleteApiKey"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1343,6 +3118,11 @@ export interface paths {
          * Replay a state-machine instance against a new configuration
          * @description Service endpoint. Runs the MCP `replay_workflow` tool and answers
          *     its result in the standard envelope.
+         *
+         *     Writes nothing: the instance's stored events are judged against
+         *     `new_config` in memory. So it declares the `Idempotency-Key` header and
+         *     keeps no ledger row: an attempt sent again under it is judged again, on
+         *     the events and the caller's reads as they then stand.
          */
         post: operations["runtimeStateMachineReplay"];
         delete?: never;
@@ -1360,8 +3140,9 @@ export interface paths {
         };
         /**
          * Server-sent events stream for real-time tenant events
-         * @description Service endpoint. Supports `Last-Event-ID` for reconnection; sends a
-         *     heartbeat comment every 30 seconds to keep the connection alive.
+         * @description Service endpoint. Sends a heartbeat comment every 30 seconds to keep the
+         *     connection alive. A reconnect's `Last-Event-ID` replays nothing: the stream
+         *     tells only what happens while it is open.
          *
          *     The wire is a `text/event-stream` of named SSE frames; each frame's
          *     `data` is a JSON envelope `{entity, record_id, payload, timestamp}`. The
@@ -1369,6 +3150,12 @@ export interface paths {
          *     `RuntimeSseConversationTurnCreatedData` (envelope) /
          *     `RuntimeSseConversationTurnCreatedPayload` (payload) under `components.schemas`;
          *     all other events carry tenant-defined payloads.
+         *
+         *     Each event is a read by the holder of the stream: an event about a record it
+         *     may not read is not sent, one about a record it reads holds only the payload
+         *     keys its `read` grant opens, and an event about no record has no `payload`,
+         *     `conversation.turn_created` apart. `conversation.turn_created` is sent only to
+         *     whoever may read its session, which is the session's owner.
          */
         get: operations["streamEvents"];
         put?: never;
@@ -1402,8 +3189,16 @@ export interface paths {
          *     preconditions), not inferred from the terminal outcome.
          *
          *     Authorization (originator gate): a trace is visible to its
-         *     originator and to superusers; everyone else gets `404
-         *     trace_not_found` indistinguishable from a genuine miss.
+         *     originator and to a holder of the `view_traces` runtime system
+         *     action; everyone else gets `404 trace_not_found`
+         *     indistinguishable from a genuine miss. A holder of `view_traces`
+         *     reads it whole. The originator without it is told each event
+         *     about a record it may not read reduced to which record it was,
+         *     marked `data.withheld: true`: a `state_machine.transition`
+         *     without its states, payload and rule evaluations, a transition
+         *     request without `current_state`, a `record.upsert` as
+         *     `{ entity_name, id }`, a `conversation_action.*` without
+         *     `action_data` and `changed_fields`.
          *
          *     Pre-feature traces: sessions originated before tracing was
          *     deployed have no `trace_id` and return `404
@@ -1474,12 +3269,20 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Re-run deterministic governance stages against the proposed spec
-         * @description Body: `{ against_current_spec?: boolean }`. Returns side-by-side
-         *     comparison of original vs replayed stages with `deterministic_match`
-         *     boolean and `stages_diverged[]`. The originator gate
-         *     applies — replay leaks the trace's content, so the same
-         *     visibility rule that governs the trace fetch route applies here.
+         * Read back what a trace's governance stages decided, against the contract in force
+         * @description Body: `{ against_current_spec?: boolean }`, echoed: this route holds only the contract in
+         *     force, so nothing differs and every stage reads `basis: rule_unchanged`. Judging a proposal
+         *     is `POST /contract/spec/dry-run`. Returns side-by-side comparison of original vs replayed
+         *     stages with `deterministic_match` boolean, `stages_diverged[]` and
+         *     `stages_unknown[]`. The originator gate
+         *     applies — a replay answers what the trace's stages decided, so
+         *     the same visibility rule that governs the trace fetch route
+         *     applies here, and it replays the trace as that route tells it
+         *     to the caller.
+         *
+         *     Writes nothing. So it declares the `Idempotency-Key` header and keeps
+         *     no ledger row: an attempt sent again under it is replayed again, on the
+         *     trace and the contract in force as they then stand.
          */
         post: operations["replayTrace"];
         delete?: never;
@@ -1501,13 +3304,20 @@ export interface paths {
          * Download a signed evidence bundle (.tar.gz)
          * @description Streams the bundle as `application/gzip` with attachment
          *     `Content-Disposition`. Contents: `README.md`,
-         *     `trace.json`, `trace.pdf`, `spec/{deployed_at_execution.yaml,.hash}`,
-         *     `entities_snapshot.json`, `replay_attestation.json`, `manifest.sig`
-         *     (Ed25519 over the canonical JSON of `manifest.json` per RFC 8785).
+         *     `trace.json`, `trace.pdf`, `spec/at_execution.json` (every
+         *     contract version a verdict on the trace was judged under, as
+         *     `{hash, canonical}`; each `canonical` re-hashes to its `hash`),
+         *     `spec/{current_at_export.yaml,.hash}` (the contract the replay ran
+         *     against), `entities_snapshot.json`, `replay_attestation.json`,
+         *     `manifest.sig` (Ed25519 over the canonical JSON of `manifest.json`
+         *     per RFC 8785).
          *
          *     Soft cap 50 MB / hard cap 200 MB after compression. Past the hard
          *     cap returns `error.code = bundle_too_large`. Originator
-         *     gate enforced same as trace fetch.
+         *     gate enforced same as trace fetch, and `trace.json` is the trace
+         *     as that route tells it to the caller: an originator without
+         *     `view_traces` receives each event about a record it may not read
+         *     reduced and marked `data.withheld: true`.
          */
         get: operations["getTraceBundle"];
         put?: never;
@@ -1523,8 +3333,30 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The event log whose hash-chain to export. */
-                log: "state_machine" | "flows";
+                /**
+                 * @description The event log whose hash-chain to export. `confirmations` is the chain of
+                 *     decisions on contract-required confirmations: who confirmed or declined
+                 *     which challenge, before the decided write ran. `approval_requests` is the
+                 *     chain of pending approvals: who raised each request and who approved or
+                 *     rejected it, in which role. `channels` is the chain of channel boundary
+                 *     crossings: each ingress and egress, as metadata (hash references, a party
+                 *     pseudonym, never a message body). `budgets` is the chain of turns a `hard`
+                 *     conversation ceiling or a plan's ceiling refused, on either plane: who was
+                 *     refused, by which role's cap, on which window, and what the window held; a
+                 *     plan's ceiling adds what the contract declared, the ceiling and what applied,
+                 *     and also records a bound it lowered that refuses nothing. `decisions` is the
+                 *     chain of what each decision point decided about a proposed action, and what
+                 *     then happened to it: a verdict, at most one outcome that references it, and
+                 *     what was later established about an outcome that was `unknown`, or about
+                 *     an external tool call allowed with no outcome.
+                 *     `publications` is the chain of the contract's publications: each one
+                 *     proposed, approved, rejected, withdrawn or gone stale, and each one that
+                 *     went live, with the approvals it went live on. `payments` is the chain of
+                 *     what the runtime asked of a payment provider: each directive an payments transition's
+                 *     payment block wrote, and each settlement of it, by the payments transition, by
+                 *     the sweep (`unknown`) or by the provider, as ids, states and digests.
+                 */
+                log: "state_machine" | "flows" | "channels" | "confirmations" | "approval_requests" | "budgets" | "decisions" | "publications" | "payments";
             };
             cookie?: never;
         };
@@ -1538,7 +3370,18 @@ export interface paths {
          *     covering Ed25519-signed checkpoints), `anchors.json` (external
          *     RFC 3161 TSA anchors over the checkpoints' Merkle roots + this tenant's
          *     inclusion paths — present only for already-anchored windows; absent
-         *     windows verify as the un-anchored tail), `README.md`, `manifest.json` +
+         *     windows verify as the un-anchored tail), `versions.json` (the canonical
+         *     bytes of every contract version the events cite, so the verifier
+         *     recomputes each version's hash), `publications/events.json` and
+         *     `publications/checkpoints.json` (the tenant's `publications` chain, which
+         *     records who approved each version before it went live; absent when
+         *     `{log}` is `publications`), `custody/events.json`,
+         *     `custody/checkpoints.json` and `custody/anchors.json` (the segment of
+         *     the deployment's `custody` chain that covers the interval of the
+         *     events, with its checkpoints, signed by the custody key, and their
+         *     anchors: what the claim that nothing else wrote the contract rests
+         *     on), `custody/reference.json` (the opaque reference that chain names
+         *     THIS tenant by; no other tenant is named in it), `README.md`, `manifest.json` +
          *     `manifest.sig` (Ed25519 over the canonical JSON of the manifest, which
          *     hashes every file incl. `anchors.json`). Verify offline with
          *     `zarel verify <bundle> --keys <trust-keys.json>` (add `--tsa-roots
@@ -1556,6 +3399,198 @@ export interface paths {
          *     anchored within the slice are included so the slice verifies cleanly.
          */
         get: operations["getAuditEvidenceBundle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/audit/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read how much of what the tenant's tables recorded a hash chain attests
+         * @description The coverage ratio over `[from, to)`: for every table the audit
+         *     mirrors record, how many writes it recorded (`mirror_rows`) and how
+         *     many of them a hash-chain event appended IN THE SAME TRANSACTION
+         *     attests (`attested_rows`), with the chains the table is meant to be
+         *     attested by — or none, and why it is unchained — and the totals. A
+         *     chain event about the same record, appended in another transaction,
+         *     does not attest the write. It is the instrument a claim of the form
+         *     "N of M actions passed through a chain" is computed from.
+         *
+         *     Authorization: the `read_coverage` runtime-system action, which a
+         *     contract may grant to `public` (the anonymous session included). It
+         *     reveals the volume of every mirrored table, so it is a separate grant
+         *     from `read_checkpoints`. A caller without it receives an opaque
+         *     `404`, decided before the query is read. Tenant is taken from the
+         *     verified JWT.
+         */
+        get: operations["getAuditCoverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/users/{user_name}/credential-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `name` of the person's `users` record (the identity the code sets a password for). */
+                user_name: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a credential code — an invitation or a reset — for a person the tenant knows
+         * @description Issues a single-use code that lets whoever holds it set the password
+         *     of this person's `users` record, once, on the tenant's identity
+         *     provider (its sign-in pages' redeem view). The purpose follows from the record: an
+         *     `invitation` (72 hours) when it has no credential yet, a `reset`
+         *     (1 hour) when it has one. A redeemed reset replaces the password and
+         *     ends, at their next refresh, every session the person held on either
+         *     plane. Any earlier live code of the same person stops working.
+         *
+         *     The code is answered ONCE (`Cache-Control: no-store`): only its
+         *     digest is kept, and the issuer hands it over out of band.
+         *
+         *     Authorization: the `issue_credential_codes` runtime-system action,
+         *     which no pseudo-role may hold. It does not reach the caller's own
+         *     record (`cannot_issue_for_self`). Nor does it reach the tenant's
+         *     owner, whose code the platform issues, or a person holding any role
+         *     the caller does not hold (the role ceiling: a redeemed code IS the
+         *     person). Those are answered exactly like a name that is no one's,
+         *     so the route cannot be used to learn who exists or who the owner is.
+         *     The platform's birth principal issues no code at all.
+         *     Tenant is taken from the verified JWT.
+         *
+         *     Sent again under its `Idempotency-Key` once a code was issued, it is judged no more, issues
+         *     and voids nothing, and answers `409 idempotent_write_answer_not_repeatable`: the code is kept
+         *     only as a digest, so it cannot be answered again. Issue again under a new key, which
+         *     supersedes the code before it. `@zarel-ai/sdk` does not retry that `409`. An issue that was
+         *     refused holds no key.
+         */
+        post: operations["issueCredentialCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/subjects/{entity}/{id}/erasure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The entity the contract declares `data_subject`, or `users` when the contract binds
+                 *     its people to no subject: each person is then a subject of their own.
+                 */
+                entity: string;
+                /** @description The subject's record id. A soft-deleted record can be erased too. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Erase a data subject by destroying the key their personal values are sealed under
+         * @description Destroys the subject's key and the key of every flow run linked to it, which nothing
+         *     undoes. Every copy of the subject's `personal` values, in live rows, audit mirrors,
+         *     chained events and backups, is unreadable from then on, and every chain still
+         *     verifies. No evidence is deleted or rewritten. The subject's live records stay and
+         *     answer their `personal` fields as erased, and a new `personal` value for the subject
+         *     is refused.
+         *
+         *     Every person is erasable. A `users` record the contract binds to a subject is erased
+         *     with that subject; one it binds to none is a subject of its own, erased here as
+         *     `users/{id}`. Either way the person's own key goes with the subject, and with it
+         *     their name and every session linked to them. From then on the person cannot sign
+         *     in: the identity provider refuses every sign-in, code and refresh token of a person
+         *     whose key is gone, and the background job deletes their password, provider
+         *     sessions, grants, consents and upstream links. An access token already issued runs
+         *     out on its own. The tenant's owner is excepted: their own record, and the subject
+         *     their record is bound to, are answered `tenant_owner`.
+         *
+         *     Afterwards a background job ends the flow runs whose key was destroyed as `failed`,
+         *     expires the pending approval requests whose held write carries the subject's values,
+         *     and purges the subject's soft-deleted records whatever the retention window, so a
+         *     `200` does not mean that work has finished.
+         *
+         *     Idempotent: a retry is judged again, and finishes what an interrupted erasure left.
+         *     A soft-deleted subject's record is purged afterwards, so a retry that comes after the
+         *     purge is answered `subject_not_found`: nothing is left of it to erase.
+         *
+         *     Sent again under its `Idempotency-Key` once it erased the subject, it is judged no
+         *     more and answers the first `200` with `deduplicated: true`, after the purge too. The
+         *     key is held from the transaction that records the erasure's outcome, so an erasure
+         *     that did not finish holds none and its retry under the key finishes it.
+         *
+         *     The verdict and its outcome (`confirmed`, or `unknown` when the key store could not
+         *     answer) are chained in `decisions`, and neither holds a value.
+         *
+         *     Authorization: the `erase_subject` runtime-system action, which no pseudo-role may
+         *     hold and no record grant implies, `delete` on the subject's entity included. Tenant
+         *     is taken from the verified JWT.
+         */
+        post: operations["eraseSubject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/audit/{log}/checkpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The hash-chain whose signed checkpoints to read. */
+                log: "state_machine" | "flows" | "channels" | "confirmations" | "approval_requests" | "budgets" | "decisions" | "publications" | "payments";
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a hash-chain's signed checkpoints and their anchors
+         * @description The chain's Ed25519-signed checkpoints, oldest first, each with what
+         *     anchors it where one exists: this tenant's inclusion path into the
+         *     hour's RFC 3161 window anchor, the anchor itself, its RFC 4998
+         *     renewals, and the latest transparency-log checkpoint with the
+         *     window-root inclusions. Never an event: no content, no actor.
+         *
+         *     A third party pins these heads and later checks an evidence bundle
+         *     against them with `zarel verify <bundle> --keys <trust-keys.json>
+         *     --checkpoints <file>`; a bundle that diverges from any published head
+         *     in its range fails.
+         *
+         *     Authorization: the `read_checkpoints` runtime-system action. A
+         *     contract may grant it to `public`, the role every principal holds,
+         *     the anonymous session (`GET /auth/anonymous`) included — which is how
+         *     a reader with no account reads it. Publishing reveals each log's
+         *     volume per hour and when it moved, through `seq`. It does not open the
+         *     evidence bundle, which stays behind `view_traces`. A caller without it
+         *     receives an opaque `404`, as for an unknown log; the authority is
+         *     checked before the query is read. Tenant is taken from the verified
+         *     JWT, never the path.
+         *
+         *     Paged in `(seq, signed_at)` order; pass `next_cursor` back as `cursor`
+         *     for the next page. A terminal checkpoint (the chain was sealed) is the
+         *     chain's last.
+         */
+        get: operations["listAuditCheckpoints"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1593,9 +3628,36 @@ export interface paths {
          *     per-entry originator gate: any holder of `view_traces` sees all tenant
          *     entries. Tenant is taken from the verified JWT, never the path. Distinct
          *     from `/runtime/audit/{log}/evidence`, whose `{log}` is the
-         *     event hash-chains `state_machine | flows`.
+         *     event hash-chains `state_machine | flows | channels | confirmations | approval_requests | budgets | decisions | publications`.
          */
         get: operations["listAuditLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/.well-known/mcp-clients/{namespace}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `namespace` of a declared `authorization_code` server with `registration: metadata_document`. */
+                namespace: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The tenant's OAuth client metadata document for a person-run MCP server
+         * @description ADR-0152 D2. Public, unauthenticated, and bound to the request's tenant host: the client
+         *     metadata document a third party's authorization server fetches. Its own URL is the client
+         *     id the runtime is known by. It names the Desk's callback page as the one redirect URI and
+         *     authenticates with nothing (`none`), since the code is bound to its PKCE verifier. Only a
+         *     `metadata_document` server publishes one; anything else is `404`.
+         */
+        get: operations["getMcpClientMetadata"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1613,16 +3675,55 @@ export interface paths {
         };
         /**
          * Public Ed25519 trust-keys manifest
-         * @description Public, unauthenticated endpoint listing every bundle-signing
+         * @description Public, unauthenticated endpoint listing every audit signing
          *     public key (current + archived) keyed by `kid`. Standalone
          *     verifiers (`zarel verify <bundle>`) resolve the bundle's `kid` →
          *     public key via this file with no online runtime access.
+         *
+         *     Every entry declares its `purpose`: `checkpoint` (the key that
+         *     attests the hash-chain checkpoints) or `bundle` (the key that
+         *     signs a bundle's manifest). A verifier accepts a checkpoint
+         *     signature only from a `checkpoint` key and a manifest signature
+         *     only from a `bundle` key, and refuses a key that declares no
+         *     purpose.
          *
          *     Rotation is by append: new entry with new `kid`, previous entry's
          *     `valid_until` set to rotation timestamp. Archived entries are
          *     never deleted so older bundles continue to verify.
          */
         get: operations["getTrustKeysManifest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/exports/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export the tenant's records as the body a snapshot import takes
+         * @description The inverse of `POST /runtime/imports/snapshot`: it answers exactly the body that import
+         *     accepts (`SnapshotImportBody`), built from the import's own schema, so what is exported
+         *     always imports. Every record is read as the caller reads, and carries its `id`, so a
+         *     reference to it holds after an import.
+         *
+         *     An entity a capability reserves is left out, as an import refuses a file carrying one. A
+         *     tenant whose snapshot would exceed what an import accepts is refused `413`, naming the
+         *     bound, and never answered truncated.
+         *
+         *     Only the platform's source principal calls it, to read a template tenant's data: its
+         *     runtime token is admitted on this route and no other, and its read is a term of the
+         *     record decision, not a branch of the route. Any other caller holds no read it was not
+         *     already granted.
+         */
+        get: operations["runtimeExportsSnapshot"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1640,7 +3741,28 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Bulk-import tenant data from a structured payload */
+        /**
+         * Import tenant data from a structured payload, as a job
+         * @description The import is one proposed action: the `import_tenant_data` system action is judged before
+         *     the file is read, and the verdict is closed by the transaction that creates the job.
+         *
+         *     A snapshot holds as many rows as its body allows, so it does not run in the request: it
+         *     stages every row of the file and answers `202` with the job that carries them out, read
+         *     again by `GET /runtime/jobs/{id}` until its `state` is `succeeded` or `failed`. A `restore`
+         *     job restores one item per step — the people the file makes, the actor's role assignments,
+         *     the records of each entity in dependency order, each synced entity's positions, everyone
+         *     else's role assignments — each committed with its outcome, so a job retried after a failure
+         *     resumes after the last item that committed and writes nothing twice. A `clean` job is one
+         *     atomic step: it empties the tenant's records and restores the file in one transaction, so a
+         *     failure leaves the tenant exactly as it was. The job's `result` says what each item came
+         *     to — `created`, `unchanged` (a `restore` found the record present and equal), `failed` with
+         *     the refusal's `error_code` and a fixed `error`, or `skipped` — and holds no record value. A
+         *     refused role assignment is reported and the import goes on under both validation modes; a
+         *     refused record stops a `fail-fast` job, and every item after it is `skipped`.
+         *
+         *     Sent again under its `Idempotency-Key`, it creates no second job and answers `202` with
+         *     `deduplicated: true` and the first job as it now stands.
+         */
         post: operations["runtimeImportsSnapshot"];
         delete?: never;
         options?: never;
@@ -1659,7 +3781,26 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Bulk-create records for an entity */
+        /**
+         * Bulk-create records for an entity, as a job
+         * @description Creates each item as `POST /runtime/records/{entity_name}` would create it alone: judged
+         *     by the same write floor, recorded as proposed through the API, and refused
+         *     `action_required` when the entity's create is governed by a named action, which is
+         *     dispatched through `POST /runtime/actions/{name}` instead.
+         *
+         *     An import holds as many items as its body allows, so it does not run in the request: it
+         *     stages every item and answers `202` with the job that carries them out, read again by
+         *     `GET /runtime/jobs/{id}` until its `state` is `succeeded` or `failed`. Each item is a step
+         *     of the job, created and recorded in one transaction, so a job retried after a failure
+         *     resumes after the last item that committed and creates no item twice. The job's `result`
+         *     says what each item came to — `created` with its `record_id`, `failed` with the refusal's
+         *     `error_code` and a fixed `error`, or `skipped` — and holds no record value. Under `strict`
+         *     the first refused item stops the job and every item after it is `skipped`; under
+         *     `best_effort` the job goes on.
+         *
+         *     Sent again under its `Idempotency-Key`, it creates no second job and answers `202` with
+         *     `deduplicated: true` and the first job as it now stands.
+         */
         post: operations["bulkImportRuntimeRecords"];
         delete?: never;
         options?: never;
@@ -1684,8 +3825,11 @@ export interface paths {
          *     contract version, per signal), and a per-signal `detail`. NEVER the raw
          *     value (it is never stored) and NEVER `tenant_name`.
          *
-         *     ALWAYS scoped server-side to `created_by = the token actor` — never a
-         *     client parameter. Unlike the operator `/runtime/audit/{log}` (tenant-wide,
+         *     ALWAYS scoped server-side to the token actor as the receipt's originator —
+         *     never a client parameter. A named principal is matched by its name; a
+         *     channel party by its own pseudonym on its own channel, so one Desk or
+         *     WhatsApp visitor never reads another's receipts. An anonymous token with
+         *     no pseudonym reads none. Unlike the operator `/runtime/audit/{log}` (tenant-wide,
          *     `view_traces`-gated), this surface is the caller's own data and requires
          *     NO `view_traces`: any authenticated tenant end-user may read their own
          *     receipts. Newest-first across all signals, keyset cursor-paginated.
@@ -1703,12 +3847,184 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description Body of the governed action-dispatch surface. */
+        /**
+         * @description Only `api_key` is read. A body that carries no well-formed key is refused like a wrong
+         *     one (`401 invalid_api_key`), never answered 400, so the answer never says what was wrong.
+         */
+        ApiKeyExchangeRequest: {
+            api_key: string;
+        };
+        ApiKeyExchangeResponse: {
+            access_token: string;
+            /** @constant */
+            token_type: "Bearer";
+            /** @constant */
+            expires_in: 900;
+        };
+        ApiKeyExchangeRefusal: {
+            /** @constant */
+            error: "invalid_api_key";
+        };
+        /** @description The subject whose key was destroyed, named by its record. Never a value. */
+        SubjectErased: {
+            entity: string;
+            id: number;
+            /** @enum {boolean} */
+            erased: true;
+        };
+        IssuedCredentialCode: {
+            /** @description The code itself. Shown once; only its digest is stored. */
+            code: string;
+            /**
+             * @description `invitation` sets the first password; `reset` replaces the one the person has.
+             * @enum {string}
+             */
+            purpose: "invitation" | "reset";
+            /** Format: date-time */
+            expires_at: string;
+        };
+        /** @description The free slots of one resource in a window. */
+        RecordAvailability: {
+            free: {
+                /** @description The slot's start */
+                from: string;
+                /** @description The slot's end */
+                to: string;
+            }[];
+        };
+        /** @description How much of what the tenant's mirrored tables recorded in a window a hash chain attests. */
+        AuditCoverage: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            tables: {
+                /** @description The source table, as `schema.name`. */
+                table: string;
+                /** @description The chains whose events attest a write to it; empty for an unchained table. */
+                attested_by: ("state_machine" | "flows" | "channels" | "confirmations" | "approval_requests" | "budgets" | "decisions" | "publications" | "payments")[];
+                /** @description Why those chains attest it, or why it is unchained. */
+                reason: string;
+                mirror_rows: number;
+                attested_rows: number;
+            }[];
+            totals: {
+                mirror_rows: number;
+                attested_rows: number;
+            };
+        };
+        /**
+         * @description One page of a chain's signed checkpoints. `checkpoints` and `anchors`
+         *     have the shape of an evidence bundle's `checkpoints.json` and
+         *     `anchors.json`, so a verifier reads either the same way.
+         */
+        PublishedCheckpoints: {
+            /** @enum {string} */
+            log: "state_machine" | "flows" | "channels" | "confirmations" | "approval_requests" | "budgets" | "decisions" | "publications" | "payments";
+            checkpoints: components["schemas"]["ChainCheckpoint"][];
+            anchors: components["schemas"]["ChainCheckpointAnchors"];
+            /** @description Pass back as `cursor` for the next page; null on the last. */
+            next_cursor: string | null;
+        };
+        /**
+         * @description A signed checkpoint: Ed25519 over the canonical JSON of its signed
+         *     fields, by the `checkpoint`-purpose key `kid` published in
+         *     `/.well-known/zarel-trust-keys.json`. Hashes are base64url.
+         */
+        ChainCheckpoint: {
+            tenant_name: string;
+            log_name: string;
+            /** @description The chain head's `seq` at signing. */
+            seq: number;
+            head_hash: string;
+            prev_checkpoint_hash: string | null;
+            checkpoint_hash: string;
+            window_id: string;
+            kid: string;
+            signature_b64: string;
+            /** Format: date-time */
+            signed_at: string;
+            /** @description Present only on a terminal checkpoint, whose signed message carries it. */
+            schema_version?: number;
+            /** @description Present only on the terminal checkpoint of a sealed chain. */
+            terminal?: {
+                /** @enum {string} */
+                kind: "sealed" | "empty_chain";
+            };
+        };
+        /**
+         * @description What anchors the page's checkpoints. A window with no anchor yet is
+         *     absent, and verifies as the un-anchored tail.
+         */
+        ChainCheckpointAnchors: {
+            schema_version: number;
+            merkle_scheme: string;
+            window_anchors: {
+                window_id: string;
+                merkle_root_b64: string;
+                leaf_count: number;
+                gen_time: string;
+                tsa_token_b64: string;
+            }[];
+            inclusions: {
+                log_name: string;
+                window_id: string;
+                checkpoint_hash_b64: string;
+                leaf_index: number;
+                path: {
+                    hash_b64: string;
+                    /** @enum {string} */
+                    side: "L" | "R";
+                }[];
+            }[];
+            evidence_records?: {
+                window_id: string;
+                evidence_record_b64: string;
+            }[];
+            /** @description The latest transparency-log checkpoint, its witness cosignatures and the window-root inclusions; absent when no published log checkpoint covers the page's windows. */
+            transparency_log?: {
+                checkpoint: {
+                    origin: string;
+                    tree_size: number;
+                    root_hash_b64: string;
+                    note_b64: string;
+                    kid: string;
+                };
+                cosignatures: {
+                    witness_key_name: string;
+                    timestamp: number;
+                    cosignature_b64: string;
+                }[];
+                window_inclusions: {
+                    window_id: string;
+                    leaf_index: number;
+                    path: {
+                        hash_b64: string;
+                        /** @enum {string} */
+                        side: "L" | "R";
+                    }[];
+                }[];
+                consistency?: {
+                    prev: {
+                        tree_size: number;
+                        root_hash_b64: string;
+                        note_b64: string;
+                        kid: string;
+                    };
+                    proof: string[];
+                };
+            };
+        };
+        /**
+         * @description Body of the governed action-dispatch surface. It carries no idempotency
+         *     key: that is the `Idempotency-Key` header.
+         */
         ActionDispatchBody: {
             /**
              * @description Required for read/update/delete verbs; null/omitted for create/list
-             *     (entity-level). Must be a POSITIVE integer or its decimal string;
-             *     otherwise the request is refused `400 record_id_required` naming the field.
+             *     (entity-level). Must be a POSITIVE integer no greater than 2147483647
+             *     (the record id column is `INTEGER`), or its decimal string; otherwise the
+             *     request is refused `400 record_id_required` naming the field.
              */
             record_id?: number | string | null;
             /**
@@ -1719,18 +4035,6 @@ export interface components {
             payload?: {
                 [key: string]: unknown;
             };
-            /**
-             * @description Accepted for wire compatibility; server-side deduplication is not yet
-             *     implemented, so the key currently has no effect.
-             */
-            idempotency_key?: string;
-            /**
-             * @description An operator note, as sent by `@zarel-ai/react`'s action-confirm
-             *     dialog and by the SDK's `client.actions.dispatch`. The server
-             *     currently ignores it; it is declared so that a request carrying a
-             *     note is accepted rather than refused with a 400.
-             */
-            notes?: string;
         };
         /**
          * @description Envelope of the bulk record import. The envelope is closed; each item's
@@ -1744,7 +4048,12 @@ export interface components {
                 };
                 /**
                  * @description Attribution for the created record. A non-string value here
-                 *     is refused.
+                 *     is refused, and so is an owner that identifies nobody:
+                 *     `anonymous` in any case, or a `party:` value that is not
+                 *     `party:<channel>:<pseudonym>`. Omitted means the caller;
+                 *     naming anyone else requires `assign_owner` on this
+                 *     entity's `records/{entity}` grant, or the tenant-wide
+                 *     `assign_record_owner` system action.
                  */
                 owner_name?: string;
             }[];
@@ -1776,14 +4085,17 @@ export interface components {
         EventSubscriptionCreateBody: {
             event_name: string;
             /**
-             * @description HTTPS, and not a private host. Which hosts count as internal depends on
+             * @description HTTPS, not a private host, and on port 443 (or 80) — the only ports outbound
+             *     deliveries may reach. Which hosts count as internal, and so are exempt, depends on
              *     deployment-configured exemptions, so the rule is described here rather than
              *     published as a `pattern`.
              */
             webhook_url: string;
             /**
              * @description The HMAC key. Present ⇒ every delivery carries
-             *     `X-Webhook-Signature: sha256=<hmac>`; absent ⇒ deliveries are unsigned.
+             *     `X-Webhook-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<X-Delivery-Id>.<raw body>">`;
+             *     absent ⇒ deliveries are unsigned. Every delivery carries `X-Delivery-Id` either way:
+             *     the same value on every attempt of one delivery, the key a receiver deduplicates on.
              *
              *     `minLength: 1` because an empty string would read as "a secret is set" and still
              *     produce unsigned deliveries. Omit the key to have none.
@@ -1793,13 +4105,14 @@ export interface components {
              * @description Extra headers on the outbound delivery. Values must be strings. Restricted names
              *     are matched case-insensitively and by prefix, which is why the key rule is described
              *     here rather than published as `propertyNames`. Restricted names are refused `400`:
-             *     `authorization`, `cookie`, `host`, `x-api-key`, `x-webhook-signature`, and the
-             *     `x-platform-` / `x-forwarded-` prefixes.
+             *     every header the platform sets on a delivery (`content-type`, `x-event-name`,
+             *     `x-correlation-id`, `x-delivery-id`, `x-webhook-signature`), `authorization`,
+             *     `cookie`, `host`, `x-api-key`, and the `x-platform-` / `x-forwarded-` prefixes.
              *
-             *     `x-webhook-signature` is restricted because it is the platform's own. A value supplied
-             *     here would not REPLACE the delivery signature — the two arrive as one header with two
-             *     values — so every delivery on the subscription would fail verification at the receiver
-             *     while carrying a correct signature.
+             *     The platform's headers are restricted because they are the platform's own: a receiver
+             *     routes on `x-event-name`, deduplicates on `x-delivery-id` and verifies
+             *     `x-webhook-signature`. A value supplied here would replace the platform's, or join it
+             *     as one header with two values, so a signature would fail verification while correct.
              */
             headers?: {
                 [key: string]: string;
@@ -1882,6 +4195,15 @@ export interface components {
              */
             expires_at?: string;
         };
+        /** @description Change when a live role assignment ends — the only key. An update writes no grantor. */
+        RoleAssignmentUpdateBody: {
+            /**
+             * @description A moment, as a string, in any form the create accepts — or `null`, which makes the
+             *     grant permanent. Required: a body that omitted it could not say which of the two
+             *     it meant.
+             */
+            expires_at: string | null;
+        };
         /**
          * @description OPTIONAL: sending no body at all and sending `{}` are both accepted, because flipping a
          *     binding to `verified` needs no payload. `required: false` on the operation is what says
@@ -1920,20 +4242,133 @@ export interface components {
             /**
              * @description The snapshot. OPEN for the same reason `BulkImportBody`'s item `data` is: its keys are
              *     the tenant's own records, validated against that tenant's contract.
+             *     `sync_state`, per synced entity, carries what each key last applied (`key`,
+             *     `last_event_id`, `sequence`, `event_time`, `applied_at`), so an older event stays stale after the import.
              */
             data: {
                 [key: string]: unknown;
             };
             /**
-             * @description Omitted means `clean`.
+             * @description Omitted means `clean`. `clean` replaces the tenant's records in ONE transaction: it
+             *     deletes them all and imports the file, and every other record create in the tenant
+             *     waits until it commits. Once it commits, every data subject it deleted is erased but the
+             *     tenant owner: the key is destroyed, so the audit trail's copies of their `personal` values
+             *     can never be read again, and importing the same people does not bring them back. `restore` writes into the tenant as it is, each record on its
+             *     own: a record already present and equal to the file is left alone, so running the same
+             *     file again converges.
              * @enum {string}
              */
             mode?: "clean" | "restore";
             /**
-             * @description Omitted means `fail-fast`.
+             * @description Omitted means `fail-fast`, which stops at the first refused record and answers 400.
+             *     Under `clean` that rolls the whole import back, the deletion included, so the tenant
+             *     is left as it was found. Under `restore` the records before it stay written, and the
+             *     400 says how many. Under `collect-errors` a refused record is left out and reported in
+             *     `errors`, and every other record is written. A refused role assignment is reported in
+             *     `errors` in either mode, and rolls nothing back.
              * @enum {string}
              */
             validation_mode?: "fail-fast" | "collect-errors";
+        };
+        /**
+         * @description A write carried out as a job (`http-surface` §3): what it carries out, where it stands,
+         *     and once it settled how it ended. It holds no record value.
+         */
+        WriteJob: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description The write the job carries out.
+             * @enum {string}
+             */
+            operation: "entities/recompute" | "records/bulk" | "imports/snapshot";
+            /** @description What the write names — the entity's name, for `entities/recompute` and `records/bulk`; the import's `mode`, for `imports/snapshot`. */
+            subject: string;
+            /** @enum {string} */
+            state: "queued" | "running" | "succeeded" | "failed";
+            /**
+             * @description The last step whose write committed — for `entities/recompute`, a record's id; for
+             *     `records/bulk` and `imports/snapshot`, an item's index. `null` before the first. A job retried after a failure resumes after it.
+             */
+            position: number | null;
+            /**
+             * @description Steps that committed — for `entities/recompute`, records recomputed (a record deleted
+             *     before its step is one with nothing to recompute, and counts here).
+             */
+            succeeded: number;
+            /** @description Steps refused, each writing nothing — for `entities/recompute`, records whose recompute failed; for `records/bulk` and `imports/snapshot`, items refused. */
+            failed: number;
+            /**
+             * @description Why a `failed` job ended, `null` otherwise. `write_job_failed`: the job's attempts ran
+             *     out, a process that died while carrying it out included; what its steps committed stays
+             *     written.
+             */
+            failure_code: string | null;
+            /** @description The items a job over a list was given (`records/bulk`, `imports/snapshot`); `null` for a job that carries no list. */
+            item_count: number | null;
+            /** @description What each item came to, in order; `null` for a job that carries no list, and until its first item ends. */
+            result: components["schemas"]["WriteJobItemResult"][] | null;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When it ended, `null` while it is `queued` or `running`.
+             */
+            settled_at: string | null;
+        };
+        /** @description What one item of a job came to. It holds no record value — an id, a code and a fixed message. */
+        WriteJobItemResult: {
+            /** @description The item's position in the request. */
+            index: number;
+            /**
+             * @description `unchanged` is a record a snapshot `restore` found already present and equal, so it wrote nothing.
+             * @enum {string}
+             */
+            status: "created" | "unchanged" | "failed" | "skipped";
+            /** @description The created (or found equal) record's id, present when `status` is `created` or `unchanged` and the item is a record. */
+            record_id?: number;
+            /** @description The entity of a restored record, present with `record_id` on a snapshot job; a name, never a value. */
+            entity_name?: string;
+            /** @description Why the item failed or was skipped, as a code. */
+            error_code?: string;
+            /** @description A fixed sentence for the code; never the refusal's own words, which can quote a value. */
+            error?: string;
+        };
+        /**
+         * @description How an entity's write-strategy expressions were last reconciled with its records. It holds no record
+         *     value: a declared field's name and a count.
+         */
+        EntityRecomputeState: {
+            entity_name: string;
+            /**
+             * @description `reconciling` while the recompute job runs, `reconciled` once it ended, `failed` when the job ended
+             *     failed; a failed one is not retried by the clock, and `recomputeEntity` recomputes the entity again.
+             * @enum {string}
+             */
+            status: "reconciling" | "reconciled" | "failed";
+            /**
+             * Format: uuid
+             * @description The job that carries the reconciliation; read by `getWriteJob` only by whoever started it, which is the system.
+             */
+            job_id: string | null;
+            /** @description Each field whose new expression refused records, and how many, in field order. `(record)` counts a refusal that names no field; a collision the database refused under `unique: true` is counted under the field it collided on. */
+            refused: {
+                field: string;
+                count: number;
+            }[];
+            /** Format: date-time */
+            reconciled_at: string | null;
+        };
+        EntityRecomputeStateEnvelope: components["schemas"]["SuccessEnvelope"] & {
+            data: components["schemas"]["EntityRecomputeState"];
+        };
+        WriteJobEnvelope: components["schemas"]["SuccessEnvelope"] & {
+            data: components["schemas"]["WriteJob"];
+            /**
+             * @description Present on a replay of the write's `Idempotency-Key`.
+             * @enum {boolean}
+             */
+            deduplicated?: true;
         };
         /**
          * @description THE ARM IS CHOSEN BY THE PATH, NOT BY A KEY IN THIS BODY. The server reads the declared
@@ -1945,6 +4380,215 @@ export interface components {
          *     AWS keys.
          */
         CredentialWriteBody: components["schemas"]["ApiKeyCredentialBody"] | components["schemas"]["AwsStaticCredentialBody"];
+        /**
+         * @description A channel's provider credential as transition-custody answers it: masked, its bot token's last four
+         *     characters. Neither the token nor the webhook secret is ever returned.
+         */
+        ChannelCredential: {
+            tenant_name: string;
+            /** @description The declared `channels[]` name. */
+            channel_name: string;
+            /** @description The transport the declaration named when the credential was written. */
+            transport: string;
+            /** @description `••••` and the token's last four characters. */
+            credential_masked: string;
+            created_by: string;
+            updated_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /**
+         * @description A channel's provider credential: the fields its transport declares, by name (a bot's `bot_token`; a
+         *     Meta app's `access_token`, `app_secret`, `phone_number_id` and `verify_token`). Forwarded to
+         *     transition-custody and never held by the runtime; a webhook secret custody generates is not part of it.
+         *     A field the transport does not declare, and one it generates itself, is refused.
+         */
+        ChannelCredentialWriteBody: {
+            [key: string]: string;
+        };
+        /**
+         * @description A payments service's provider credential as transition-custody answers it: masked, its API key's
+         *     last four characters. Neither the API key nor the webhook signing secret is ever returned.
+         */
+        PaymentCredential: {
+            tenant_name: string;
+            /** @description The declared `payments.services[]` name. */
+            service_name: string;
+            /** @description The provider the declaration named when the credential was written. */
+            provider: string;
+            /** @description `••••` and the API key's last four characters. */
+            credential_masked: string;
+            created_by: string;
+            updated_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /**
+         * @description A payments service's provider credential: one shape whatever the provider, since every
+         *     adapter is handed an API key and a webhook signing secret. Forwarded to transition-custody and
+         *     never held by the runtime.
+         */
+        PaymentCredentialWriteBody: {
+            api_key: string;
+            webhook_signing_secret: string;
+        };
+        /** @description A person's connection to a person-run MCP server (ADR-0152 D2). Never its token. */
+        McpConnection: {
+            namespace: string;
+            /** @description The authorization server that issued the connection's tokens. */
+            issuer: string;
+            /** @description The scopes granted, when the authorization server said. */
+            scopes: string[] | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description One CloudEvents 1.0 event in structured mode. An extension the door does not read is kept out, not refused. */
+        SyncCloudEvent: {
+            /** @enum {string} */
+            specversion: "1.0";
+            /** @description At most 512 bytes. */
+            id: string;
+            /** @description At most 1024 bytes. */
+            source: string;
+            /** @enum {string} */
+            type: "ai.zarel.sync.upserted" | "ai.zarel.sync.deleted";
+            /** @description The value of the entity's key, at most 1024 bytes. On an upsert it must equal `data[key]`. */
+            subject: string;
+            /** @description Where the event stands in its source's order, compared bytewise, at most 256 bytes. A producer counting in integers pads them. */
+            sequence: string;
+            /** Format: date-time */
+            time?: string;
+            /** @description When present, the URL of the entity's published schema. */
+            dataschema?: string;
+            /** @description The record's whole external state, never a patch. Required on an upsert. */
+            data?: {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description Binary mode: the event's `data`, the record's whole external state, with its attributes in `ce-` headers. OPEN because its keys are the entity's fields, judged against the published schema. */
+        SyncCloudEventData: {
+            [key: string]: unknown;
+        };
+        /** @description A JSON Schema 2020-12 document, derived from the entity's fields. OPEN because it is itself a schema, whose keys are that dialect's. */
+        SyncedEntitySchema: {
+            $schema: string;
+            $id: string;
+            type: string;
+            properties: {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        SyncEventAnswer: {
+            /** @enum {string} */
+            outcome: "applied" | "stale" | "refused";
+            record_id: number | null;
+            /** @description A refusal code and the fields it refused, never a value of theirs. */
+            refusal?: {
+                code: string;
+                fields?: string[];
+            };
+            /** @description Whether the log already held the event, so this answer repeats the first. */
+            replayed: boolean;
+        };
+        McpConnectionStart: {
+            /**
+             * Format: uri
+             * @description Where the caller's browser goes to consent, carrying `state`, the PKCE challenge and `resource`.
+             */
+            authorization_url: string;
+            /**
+             * Format: date-time
+             * @description When the start can no longer be finished (ten minutes).
+             */
+            expires_at: string;
+        };
+        /** @description What the authorization response carried, as the Desk's callback page read it. */
+        McpConnectionCallback: {
+            code: string;
+            state: string;
+            /** @description RFC 9207's `iss`, when the authorization response carried it. */
+            iss?: string;
+        };
+        McpClientMetadataDocument: {
+            /** Format: uri */
+            client_id: string;
+            client_name: string;
+            redirect_uris: string[];
+            grant_types: ("authorization_code" | "refresh_token")[];
+            response_types: "code"[];
+            /** @enum {string} */
+            token_endpoint_auth_method: "none";
+            scope?: string;
+        };
+        /** @description What a read of an MCP server credential returns. Never the token, never the origin. */
+        McpCredentialMetadata: {
+            /** @description The declared `mcp_servers[].namespace` this credential keys to. */
+            namespace: string;
+            /** @description "••••" followed by the credential fingerprint. */
+            credential_masked: string;
+            created_by: string;
+            updated_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /**
+         * @description An external MCP server's credential: the bearer token of a tenant-run server, or the
+         *     token-exchange client of a person-run one. Which one the route takes is the declaration's
+         *     `auth`; the other is refused.
+         */
+        McpCredentialWriteBody: components["schemas"]["McpBearerCredentialWriteBody"] | components["schemas"]["McpExchangeClientCredentialWriteBody"];
+        /**
+         * @description A tenant-run server's bearer token (`auth: { as: tenant, type: bearer }`). There is no origin
+         *     to send: the server binds the token to the origin of the declaration's `url`.
+         */
+        McpBearerCredentialWriteBody: {
+            token: components["schemas"]["CredentialApiKey"];
+        };
+        /**
+         * @description A person-run server's token-exchange client (`auth: { as: person, type: token_exchange }`,
+         *     ADR-0152 D3): what the runtime authenticates as at the token endpoint of `issuer`. Bound to
+         *     the origin of the declaration's `url` and to this issuer.
+         */
+        McpExchangeClientCredentialWriteBody: {
+            client_id: components["schemas"]["CredentialApiKey"];
+            client_secret: components["schemas"]["CredentialApiKey"];
+            /**
+             * Format: uri
+             * @description The authorization server's issuer identifier: https, with no query, fragment or userinfo.
+             *     The server's protected resource metadata must name it.
+             */
+            issuer: string;
+        };
+        /** @description What a read of an identity upstream's client secret returns. Never the secret, never the issuer. */
+        IdentityUpstreamCredentialMetadata: {
+            /** @description The declared `identity.upstreams[].name` this client secret keys to. */
+            name: string;
+            /** @description "••••" followed by the credential fingerprint. */
+            credential_masked: string;
+            created_by: string;
+            updated_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /**
+         * @description An identity upstream's OAuth client secret. There is no issuer to send: the server binds the
+         *     secret to the issuer the declaration names.
+         */
+        IdentityUpstreamCredentialWriteBody: {
+            client_secret: components["schemas"]["CredentialApiKey"];
+        };
         /**
          * @description Printable ASCII, no whitespace. The rule exists to catch the copy-paste mistake — a
          *     leading or trailing space or newline — not to describe any provider's key format.
@@ -1960,12 +4604,18 @@ export interface components {
         ApiKeyCredentialBody: {
             apiKey: components["schemas"]["CredentialApiKey"];
             /**
-             * @description Optional endpoint override. Must be HTTPS and must not point at a private or
-             *     reserved address. Not published as `format: uri` because that would state a weaker
+             * @description Optional endpoint override. Must be HTTPS, must not point at a private or
+             *     reserved address, and must use port 443 (or 80). Not published as `format: uri` because that would state a weaker
              *     rule than the one enforced.
              */
             baseURL?: string;
         };
+        /**
+         * @description An AWS region name, such as `us-east-1`. The endpoint is built from it
+         *     (`bedrock-runtime.<region>.amazonaws.com`), so anything that is not a region name is
+         *     refused rather than becoming part of a host.
+         */
+        AwsRegion: string;
         /**
          * @description Amazon Bedrock's static AWS keys, on both registries. The primary
          *     secret fingerprinted on write is `secretAccessKey`, not `accessKeyId`.
@@ -1973,12 +4623,12 @@ export interface components {
         AwsStaticCredentialBody: {
             accessKeyId: string;
             secretAccessKey: string;
-            region: string;
+            region: components["schemas"]["AwsRegion"];
             /** @description Optional — present for temporary credentials. */
             sessionToken?: string;
         };
         /**
-         * @description A request to move one record field across a state-machine edge.
+         * @description A request to move one record field across a state-machine transition.
          *
          *     WHAT IT NAMES: the record (`entity_name`, `record_id`, `field_name`), the ask
          *     (`requested_transition`), what the requester last saw (`current_state`), and an optional
@@ -1988,7 +4638,7 @@ export interface components {
          *     THREE KEYS ARE NOT ON THIS BODY, and each is refused BY NAME with its reason rather
          *     than accepted or silently ignored:
          *
-         *       · `required_roles` — who may approve. Always derived from the edge's `allowed_roles`.
+         *       · `required_roles` — who may approve. Always derived from the `approve` grants that open the transition.
          *       · `instance_id` — which state-machine instance the request belongs to, and so which
          *         request an approval on the record resolves. Resolved from
          *         (`entity_name`, `record_id`, `field_name`).
@@ -1996,12 +4646,12 @@ export interface components {
          *         resolution on a linked request terminates that run. Set only by the server, when a
          *         flow suspends on the request.
          *
-         *     THE EDGE MUST BE DECLARED. A `current_state` → `requested_transition` the contract does not
+         *     THE TRANSITION MUST BE DECLARED. A `current_state` → `requested_transition` the contract does not
          *     declare for this entity/field is a 400.
          *
          *     Non-string values are refused, including inside a list and on `reason`.
          */
-        TransitionRequestCreateBody: {
+        ApprovalRequestCreateBody: {
             /**
              * @description NON-EMPTY, and so are the three identifying strings below it: each names something the
              *     request must be about.
@@ -2028,13 +4678,356 @@ export interface components {
             current_state: string;
             requested_transition: string;
             /**
-             * @description Required in practice when the matching edge declares `requires_reason`: an empty or
-             *     absent reason is then refused with the edge named.
+             * @description Required in practice when the matching transition declares `requires_reason`: an empty or
+             *     absent reason is then refused with the transition named.
              */
             reason?: string;
         };
-        /** @description The inbound at-most-once dedupe token: a SHA-256 hex digest over the length-prefixed `(channel_name, channel_message_id)` pair, unique per `(tenant, channel)`. */
+        /** @description An at-most-once dedupe token, 64 lowercase hex characters. A channel adapter's is a SHA-256 digest over the length-prefixed `(channel_name, channel_message_id)` pair, unique per `(tenant, channel)`; a caller of a write that declares the `Idempotency-Key` header mints its own and sends it there. */
         ChannelIdempotencyKey: string;
+        /**
+         * @description The answer to a turn sent again under its `Idempotency-Key`: the first
+         *     attempt's turn stands, no second one ran and no model was called. `data`
+         *     is the turn the first attempt answered, as it now stands — it may have
+         *     settled since the `202`.
+         */
+        ConversationTurnReplay: {
+            /** @enum {boolean} */
+            success: true;
+            data: components["schemas"]["ConversationTurn"];
+            /** @enum {boolean} */
+            deduplicated: true;
+        };
+        /**
+         * @description A stored turn as the turns reads answer it: a person's words as they
+         *     are, an assistant's reply rendered in the format of the session's channel.
+         */
+        ConversationTurn: {
+            session_key: string;
+            turn_number: number;
+            /** @enum {string} */
+            role: "user" | "assistant" | "system";
+            content: string;
+            /**
+             * @description How the turn settled. Only an assistant turn can be `pending` or
+             *     `failed`. A `pending` turn is the answer to the person's turn before
+             *     it, still being worked: its `content` is empty, and it settles in
+             *     place under the same `turn_number`. A `failed` turn was not
+             *     answered, and no model reads that pair: with a refusal's code it
+             *     was refused before it acted and spent no turn slot unless it was
+             *     charged tokens; with `TURN_INTERRUPTED` its answer was never written
+             *     (its process ended, or it ended after acting), so it may have acted
+             *     and it keeps its slot. Check what was done before sending it again.
+             * @enum {string}
+             */
+            state: "pending" | "answered" | "failed";
+            /**
+             * @description On a `failed` turn, the refusal's code (for example
+             *     `MODEL_UNAVAILABLE`), the same code the refused `send` answered with,
+             *     or `TURN_INTERRUPTED` for a turn whose answer was never written.
+             *     A `json` or `structured` format writes no notice into `content`, so
+             *     this is where a structured client reads it.
+             */
+            failure_code?: string;
+            answer?: components["schemas"]["ConversationTurnAnswer"];
+            /**
+             * @description The session's key was erased, and `content` is the erased placeholder.
+             * @enum {boolean}
+             */
+            content_erased?: true;
+            /**
+             * @description On an `answered` assistant turn, the servers its reply asked the
+             *     person to connect to, the same list the turn's own answer carried.
+             *     Absent when there is none.
+             */
+            connections_required?: components["schemas"]["ConversationConnectionRequired"][];
+            /**
+             * @description On an `answered` assistant turn, the approval requests it raised or
+             *     listed, the same list the turn's own answer carried. Absent when
+             *     there is none.
+             */
+            pending_approvals?: components["schemas"]["ConversationPendingApproval"][];
+            /**
+             * @description On an `answered` assistant turn that answered while a confirmation
+             *     was pending, the challenge the session holds, while it still holds
+             *     it: the Confirm / Cancel control a client that reads only this turn
+             *     offers. Absent once a decision ended it.
+             */
+            pending_confirmation?: components["schemas"]["ConversationPendingConfirmation"];
+            intent_id?: string;
+            intent_type?: string;
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
+        };
+        /**
+         * @description On an `answered` assistant turn, the answer the turn answered, whole,
+         *     as it was stored with its reply when the turn settled: what the
+         *     synchronous answer said before the `202`. Its reply is the
+         *     turn's `content`, its controls are the turn's `connections_required`,
+         *     `pending_approvals` and `pending_confirmation`. What its intent
+         *     answered (`data`) is not kept with it: a record's values are sealed
+         *     under their subject's key and a run's under the run's, and each is
+         *     read through its own surface.
+         */
+        ConversationTurnAnswer: {
+            /**
+             * @description Whether the answer succeeded. On `false` the turn was still
+             *     answered: its `content` is the reply the person was shown.
+             */
+            success: boolean;
+            /**
+             * @description The intent the answer was for, including one the runtime answered
+             *     itself (for example `conversation.confirm` or `topic_gate.off_topic`).
+             */
+            intent_type?: string;
+            intent_id?: string;
+            clarification_needed?: boolean;
+            suggestions?: string[];
+            /**
+             * @description Beside `success: false`, the `error` the answer carried when it had
+             *     one: for example `INTENT_OUT_OF_SCOPE: …`, a rule's refusal of a
+             *     write, or `UNEXPECTED_TURN_ERROR` for a turn that ended on an error
+             *     nothing anticipated, whose reply says so in words.
+             */
+            error?: string;
+            /** @description The tokens charged to the turn when its answer was written. */
+            usage_total_tokens?: number;
+            ceiling?: components["schemas"]["ConversationCeiling"];
+            flow_steps?: components["schemas"]["ConversationFlowSteps"];
+        };
+        /**
+         * @description On a turn a flow run answered, the steps that run took, by their
+         *     declared names. Per run: a resume after a pause reports the
+         *     steps it completed and skipped itself, and a step completed before
+         *     the pause is in neither list. Names only: the run's state is sealed
+         *     under the run's key and is read through the flow's own surface.
+         */
+        ConversationFlowSteps: {
+            /** @description The steps the run completed, in the order they completed. */
+            completed: string[];
+            /** @description The steps the run skipped, because a condition held them out. */
+            skipped: string[];
+        };
+        /**
+         * @description A conversation turn that kept the person's turn and is being worked
+         *     after the answer. Its outcome is the answer kept `pending`
+         *     under `turn_number`, which settles in place: `answered`, or `failed`
+         *     with the refusal's code. Nothing else of the turn is answered here.
+         */
+        ConversationTurnAccepted: {
+            session_key: string;
+            /** @description The person's turn's number in the session. */
+            conversation_turn_seq: number;
+            /**
+             * @description The answer's number: read
+             *     `GET /runtime/conversation/sessions/{session_key}/turns/{turn_number}`
+             *     until its `state` is no longer `pending`.
+             */
+            turn_number: number;
+            /** @enum {string} */
+            state: "pending";
+            /**
+             * @description The turn's correlation id: `GET /runtime/traces/{trace_id}` reads its
+             *     chronology, and `GET /runtime/receipts?trace_id=` its receipts.
+             */
+            trace_id?: string;
+        };
+        /**
+         * @description One conversation turn's reply, from `send` or from a confirmation
+         *     decision. A **flat** body, not envelope-wrapped.
+         */
+        ConversationTurnResponse: {
+            success: boolean;
+            /**
+             * @description The reply, in the format the turn's treatment names. In `json` and
+             *     `structured` it is one JSON document, and everything the runtime has to
+             *     tell the person is in the structured fields beside it, except on
+             *     `success: false` after an unexpected fault, whose `message` is plain text.
+             *     In `text`
+             *     and `markdown` those fields are also written out here, after the reply:
+             *     `pending_approvals`, `connections_required`, and, on a channel whose
+             *     client does not render `pending_confirmation` as a control, the
+             *     instruction to reply with its code.
+             */
+            message: string;
+            intent_type?: string;
+            data?: unknown;
+            clarification_needed?: boolean;
+            suggestions?: string[];
+            error?: string;
+            /**
+             * @description The tokens charged to this turn: over every provider call it made, what
+             *     the provider reported, or the call's whole bound when it reported nothing.
+             *     Under a tenant's own LLM key this is the figure to reconcile against the
+             *     provider's bill.
+             */
+            usage_total_tokens?: number;
+            /**
+             * @description The turn's correlation id: `GET /runtime/traces/{trace_id}` reads its
+             *     chronology, and `GET /runtime/receipts?trace_id=` its receipts.
+             */
+            trace_id?: string;
+            /** @description The inbound turn's sequence number in the session, to address it in the history. */
+            conversation_turn_seq?: number;
+            _debug?: components["schemas"]["ConversationDebug"];
+            pending_confirmation?: components["schemas"]["ConversationPendingConfirmation"];
+            /**
+             * @description The person-run servers (`auth: { as: person, type: authorization_code }`)
+             *     a call of this turn was refused for, because the caller has not
+             *     connected to them (`delegation_missing`). Nothing was sent to them.
+             *     Offer each as a control: `POST /runtime/mcp/connections/{namespace}`
+             *     answers the URL the person consents at. Absent when there is none.
+             */
+            connections_required?: components["schemas"]["ConversationConnectionRequired"][];
+            /**
+             * @description The approval requests this turn raised or listed. A person decides each
+             *     on its page, never in a conversation. Absent when there is none.
+             */
+            pending_approvals?: components["schemas"]["ConversationPendingApproval"][];
+            ceiling?: components["schemas"]["ConversationCeiling"];
+            flow_steps?: components["schemas"]["ConversationFlowSteps"];
+        };
+        ConversationPendingApproval: {
+            /** @description The approval request. */
+            id: string;
+            /** @description The Dashboard page a person decides it on. */
+            url: string;
+        };
+        /**
+         * @description What the turn did. A flow's turn always carries `enabled` and `flow`; the
+         *     rest only on a deployment that runs with debug output on.
+         */
+        ConversationDebug: {
+            enabled: boolean;
+            system_prompt?: string;
+            llm_raw_response?: unknown;
+            errors?: {
+                source: string;
+                message: string;
+                metadata?: {
+                    [key: string]: unknown;
+                };
+            }[];
+            flow?: {
+                [key: string]: unknown;
+            };
+            interaction?: {
+                channel_name: string;
+                /** @enum {string} */
+                audience: "human" | "machine";
+                /** @enum {string} */
+                modality: "synchronous" | "asynchronous";
+                renderer_name?: string;
+                output_type?: string;
+            };
+        };
+        /**
+         * @description A server the caller must connect to before the call can be sent
+         *     (ADR-0152 D4). It names the server, never a URL: the URL comes only
+         *     from starting the connection.
+         */
+        ConversationConnectionRequired: {
+            /** @description The declared `mcp_servers[].namespace`. */
+            namespace: string;
+        };
+        /**
+         * @description The conversation ceiling that stopped this turn AFTER it acted — wrote a
+         *     record, ran a plan, started, resumed or abandoned a flow, or carried out
+         *     a confirmed decision. What it did happened, so the turn is answered with
+         *     it, rendered without the model, instead of a 429 a client would retry.
+         *     A turn refused before it acted answers 429 with the same code.
+         */
+        ConversationCeiling: {
+            /** @enum {string} */
+            code: "CONVERSATION_TURN_LIMIT" | "CONVERSATION_TOKEN_LIMIT";
+            /** @enum {string} */
+            window: "session" | "day" | "month";
+        };
+        /**
+         * @description The confirmation this session is waiting on after the turn. Answer it
+         *     with `POST /runtime/conversation/confirmations/{id}`, or on a text
+         *     channel by replying `CONFIRM <code>` / `CANCEL <code>`. It never carries
+         *     the token, which stays server-side.
+         */
+        ConversationPendingConfirmation: {
+            /** @description One-shot. A decision clears it; a re-challenge mints a new one. */
+            id: string;
+            /**
+             * @description `action` — a standalone governed write; `flow` — a flow paused on a
+             *     confirmation step.
+             * @enum {string}
+             */
+            scope: "action" | "flow";
+            /** @description The prompt of every guard that fired, composed by the runtime. */
+            prompt?: string;
+            /** @description The guards that fired. The decision covers all of them. */
+            guards?: string[];
+            /**
+             * Format: date-time
+             * @description Expiry of the bound token. A decision after it is re-challenged.
+             */
+            expires_at?: string;
+            /** @description The short code a text channel replies with. */
+            code: string;
+        };
+        /** @description A decision on the confirmation named by the path's `id`. Keys outside this set are refused. */
+        ConfirmationDecisionBody: {
+            /** @description The session the challenge is pending in, as for `send`. */
+            session_key: string;
+            /** @enum {string} */
+            decision: "confirm" | "decline";
+        };
+        /** @description A decision on the challenge named by the path's `id`. Keys outside this are refused. */
+        DirectChallengeDecisionBody: {
+            /** @enum {string} */
+            decision: "confirm" | "decline";
+        };
+        DirectChallengeDecision: {
+            id: string;
+            /** @enum {string} */
+            outcome: "carried_out" | "declined" | "not_carried_out" | "expired" | "approved";
+            /**
+             * @description `true` on a decision sent again under its `Idempotency-Key`: nothing
+             *     was decided again, and `outcome` is what became of the first.
+             */
+            deduplicated?: boolean;
+        };
+        /**
+         * @description A write an external agent's call raised a challenge on. It never carries
+         *     the token, which stays on the server.
+         */
+        DirectChallenge: {
+            id: string;
+            /** @description Who the write acts for. */
+            requested_by: string;
+            /** @description The tool the agent called. */
+            tool_name: string;
+            /** @description Which record the write touches, when it names one. */
+            record_id?: string;
+            /** @description The prompt of every guard that fired, composed by the runtime. */
+            prompt: string;
+            /** @description The guards that fired. The decision covers all of them. */
+            guards: {
+                name: string;
+                prompt: string;
+            }[];
+            /**
+             * Format: date-time
+             * @description After it the write can no longer be carried out.
+             */
+            expires_at: string;
+            /** @description How many distinct people have approved it so far. */
+            approvals_given: number;
+            /** @description The most distinct deciders any guard that fired needs (`approvers`). */
+            approvals_required: number;
+        };
+        DirectChallengeList: {
+            data: components["schemas"]["DirectChallenge"][];
+            count: number;
+        };
         /**
          * @description One governed conversation turn. Keys outside this set are refused.
          *
@@ -2079,14 +5072,14 @@ export interface components {
              */
             llm_service?: string;
             /**
-             * @description The inbound dedupe token (see `ChannelIdempotencyKey`). Its SHAPE is validated for
-             *     every caller; what is conditional is what it is USED for. Dedupe applies only to a
-             *     party token, whose channel comes from the credential and never from this body — on an
-             *     ordinary tenant token a well-formed key is accepted and does nothing.
+             * @description The delivery id of an inbound channel message (see `ChannelIdempotencyKey`), recorded in
+             *     the `channel.ingress` audit entry. Its SHAPE is validated for every caller; it is recorded
+             *     only for a party token, whose channel comes from the credential and never from this body,
+             *     and it dedupes NOTHING: a message sent again is answered by the `Idempotency-Key` header.
              */
             idempotency_key?: components["schemas"]["ChannelIdempotencyKey"];
             /**
-             * @description The edge-attestation of the inbound crossing, from which the runtime
+             * @description The transition-attestation of the inbound crossing, from which the runtime
              *     records the `channel.ingress` audit entry.
              *
              *     EVERY MEMBER IS OPTIONAL: recording the audit entry is fail-soft, so an attestation
@@ -2122,7 +5115,10 @@ export interface components {
              */
             roles_snapshot: string[];
             /**
-             * @description Immutable for the life of the session.
+             * @description Immutable for the life of the session. Only `runtime` is opened here: a
+             *     `contract` session is the contract assistant's, opened on the contract
+             *     API at `/contract/assistant/conversation/sessions`, and is refused with
+             *     `INVALID_SCOPE`.
              * @enum {string}
              */
             scope: "runtime" | "contract";
@@ -2141,7 +5137,9 @@ export interface components {
             user_name?: string;
             /**
              * @description Stored on the session verbatim. Open because the key set is the client's, not this
-             *     document's — the same reason `ToolCallBody.parameters` is open.
+             *     document's — the same reason `ToolCallBody.parameters` is open. Four keys are the
+             *     runtime's own state and are refused with `INVALID_METADATA`: `pending_confirmation`,
+             *     `pending_prerequisite`, `active_flow` and `off_topic_messages`.
              */
             metadata?: {
                 [key: string]: unknown;
@@ -2172,8 +5170,8 @@ export interface components {
         };
         /**
          * @description One blocked field-binding parameter-injection attempt.
-         *     Privacy-preserving: only the SHA-256 hash + PII-mask of the offending
-         *     value are present — never the raw value.
+         *     Privacy-preserving: only a SHA-256 hash + PII-mask of the offending value
+         *     are present, and neither of a `personal` field's — never the raw value.
          */
         BindingViolationAuditRow: {
             /** Format: uuid */
@@ -2183,7 +5181,8 @@ export interface components {
             /** @enum {string} */
             binding_mode: "bind" | "assert" | "immutable";
             reason: string;
-            input_sha256: string;
+            /** @description A plain SHA-256 of the refused value, or null when the field is `personal`: such a value leaves no trace (ADR-0153 Amendment 6). */
+            input_digest: string | null;
             input_masked: string;
             path_context: string | null;
             trace_id: string;
@@ -2193,8 +5192,10 @@ export interface components {
         };
         /**
          * @description One blocked regulatory-boundary hard refusal.
-         *     Privacy-preserving: only the SHA-256 hash + PII-mask of the input are
-         *     present — never the raw input.
+         *     Privacy-preserving: only an HMAC + PII-mask of the input are present, sealed
+         *     under its session's key, and `input_masked` reads redacted once that key is
+         *     erased, or once the tenant's turn period has taken what the message said while
+         *     the refusal stays as evidence — never the raw input.
          */
         TopicRefusalAuditRow: {
             /** Format: uuid */
@@ -2208,13 +5209,24 @@ export interface components {
             strategy: string | null;
             fallback_used: boolean;
             contract_version: number;
-            input_sha256: string;
+            /** @description An HMAC of the refused message under a key derived from its session's, which dies with an erasure reaching the session (ADR-0153 Amendment 6); null once the tenant's turn period has taken what the message said. */
+            input_digest: string | null;
             input_masked: string;
             latency_ms: number | null;
             trace_id: string;
             created_by: string;
             /** Format: date-time */
             created_at: string;
+        };
+        RecordWriteEnvelope: components["schemas"]["SuccessEnvelope"] & {
+            data: {
+                [key: string]: unknown;
+            };
+            /**
+             * @description Present when this request's `Idempotency-Key` had already been carried out: nothing was written, and `data` is the record as it now stands (`{ id }` for a delete).
+             * @enum {boolean}
+             */
+            deduplicated?: true;
         };
         /**
          * @description The canonical response envelope. `data` holds the payload (its shape
@@ -2226,17 +5238,56 @@ export interface components {
             data?: unknown;
             message?: string;
         };
+        RegistrationStatusResponse: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                /** @description The tenant lets people register themselves on its sign-in pages. */
+                open: boolean;
+            };
+        };
+        AnonymousSessionResponse: {
+            /** @enum {boolean} */
+            success: true;
+            data: {
+                /** @description An anonymous runtime-plane party token, bound to the `desk` channel. */
+                access_token: string;
+                /** @description Seconds until the token expires. */
+                expires_in: number;
+                /** @enum {string} */
+                token_type: "Bearer";
+                user: {
+                    /** @enum {string} */
+                    name: "anonymous";
+                };
+            };
+        };
         ErrorResponse: {
             error: {
                 /** @enum {string} */
-                type: "invalid_request" | "authentication_error" | "authorization_error" | "not_found" | "conflict" | "rate_limit_exceeded" | "internal_error" | "precondition_failed" | "not_implemented" | "payload_too_large";
+                type: "invalid_request" | "authentication_error" | "authorization_error" | "not_found" | "conflict" | "rate_limit_exceeded" | "internal_error" | "precondition_failed" | "not_implemented" | "payload_too_large" | "service_unavailable";
                 code: string;
                 message: string;
                 request_id?: string;
+                /**
+                 * @description Present only on `422 validation_violation`, on any route that answers
+                 *     one: the rule of the contract that refused the write (a `deny` check, a
+                 *     window limit, or one the platform names itself), with what the refused
+                 *     person is told, in the caller's locale. `description` is also
+                 *     `error.message`: the rule's `description` when it fired (the requested
+                 *     locale, then the canonical one), or the platform's sentence when the
+                 *     contract declares none or the rule did not fire. A client branches on
+                 *     `rule_name`, never on the words.
+                 */
+                violation?: {
+                    rule_name: string;
+                    description: string;
+                    label?: string;
+                };
             };
         };
         /**
-         * @description Tenant-class JWT payload. It carries no `roles` claim;
+         * @description Runtime-class JWT payload. It carries no `roles` claim;
          *     authorization resolves the actor's roles fresh on every request,
          *     never from JWT claims.
          */
@@ -2258,12 +5309,10 @@ export interface components {
             /** @description LLM service name; names an entry of the contract's `llm.services[]`. */
             service_name: string;
             /**
-             * @description "••••" + last 4 chars of the fingerprint. The plaintext key is NEVER returned.
+             * @description "••••" + the last 4 characters of the key. The plaintext key is NEVER returned.
              * @example ••••WXYZ
              */
-            api_key_masked: string;
-            /** @description Whether a base_url override is configured for this credential. */
-            has_base_url: boolean;
+            credential_masked: string;
             created_by: string;
             updated_by: string;
             /** Format: date-time */
@@ -2293,11 +5342,15 @@ export interface components {
             updated_at: string;
         };
         LlmService: {
-            /** @description Stable id (slug). Unique per tenant. */
+            /** @description Stable id (slug). Unique per tenant. The value a session's pin and a turn's override send. */
             name: string;
+            /** @description What a person reads: the label the contract's semantic plane declares for the service (`llm_services.<name>.label` in a locale sidecar), in the request's locale, falling back to the canonical locale and then to `name`. */
+            label: string;
+            /** @description The service's description in the request's locale, falling back to the canonical one; absent when the contract declares none. */
+            description?: string;
             /** @enum {string} */
             provider: "anthropic" | "bedrock" | "gemini" | "openai";
-            /** @description Provider-specific model id (e.g., `gemini-2.0-flash`). */
+            /** @description Provider-specific model id (e.g., `gemini-3.5-flash-lite`). */
             model: string;
             /** @description Lower wins. Tie-breaker is YAML declaration order (`position` ASC). */
             priority: number;
@@ -2314,6 +5367,11 @@ export interface components {
             /** @enum {string} */
             action: "create" | "read" | "update" | "delete" | "list" | "import" | "export";
             owned_only: boolean;
+            /**
+             * @description A write verb (create, update, delete) carrying at least one named action, so the bare record surface refuses its generic write `action_required` and the verb is performed through `POST /runtime/actions/{name}` instead — one of `dispatchable_actions`. Omitted otherwise.
+             * @enum {boolean}
+             */
+            requires_named_action?: true;
         };
         UserVisibleEntityTool: {
             entity_name: string;
@@ -2327,16 +5385,27 @@ export interface components {
              *     entity-CRUD tools (list_*, create_*, get_*, update_*, delete_*)
              *     and, for every field of the entity whose contract declares a
              *     non-empty transitions[] block and for which the user's roles
-             *     intersect R(entity, field), the dynamic state-machine trio:
+             *     intersect R(entity, field), the dynamic state-machine pair:
              *       - request_{entity}_{field}_transition
-             *       - resolve_{entity}_{field}_transition_request
-             *       - list_{entity}_{field}_pending_transition_requests
-             *     Structured per-trio
+             *       - list_{entity}_{field}_pending_approval_requests
+             *     Structured per-pair
              *     metadata lives in UserToolCatalog.transitions.
              */
             tool_names: string[];
+            /**
+             * @description The order a list of this entity comes back in when its caller names
+             *     no `sort`: the entity's declared `default_sort`, first entry deciding
+             *     first. Omitted when the entity declares none, and the list is then
+             *     ordered by `created_at` newest first. A client that sends no `sort`
+             *     shows this as the order it received.
+             */
+            default_sort?: {
+                field: string;
+                /** @enum {string} */
+                dir: "asc" | "desc";
+            }[];
         };
-        TransitionEdge: {
+        Transition: {
             from: string;
             to: string;
             /**
@@ -2345,6 +5414,31 @@ export interface components {
              */
             requires_reason?: boolean;
         };
+        /**
+         * @description A transition THIS caller may take, as the server's floor reads the grants
+         *     that open it. The server still judges every request, its guards included.
+         */
+        ActorTransition: {
+            from: string;
+            to: string;
+            /**
+             * @description The transition requires a reason. Omitted otherwise.
+             * @enum {boolean}
+             */
+            requires_reason?: true;
+            /**
+             * @description The caller takes this transition only on a record it owns: it is granted
+             *     through the `owner` pseudo-role alone. Omitted otherwise.
+             * @enum {boolean}
+             */
+            when_owner?: true;
+            /**
+             * @description The named actions this transition may be taken through: a write
+             *     through a named action moves the field only along a transition naming it.
+             *     Omitted when the transition names none, and then no named action takes it.
+             */
+            actions?: string[];
+        };
         UserVisibleTransitionTool: {
             /** @description Entity whose field carries the state machine. */
             entity_name: string;
@@ -2352,9 +5446,7 @@ export interface components {
             field_name: string;
             /** @example request_orders_status_transition */
             request_tool_name: string;
-            /** @example resolve_orders_status_transition_request */
-            resolve_tool_name: string;
-            /** @example list_orders_status_pending_transition_requests */
+            /** @example list_orders_status_pending_approval_requests */
             list_pending_tool_name: string;
             /**
              * @description Distinct `to` states declared reachable across all transitions of
@@ -2364,12 +5456,18 @@ export interface components {
              */
             target_states: string[];
             /**
-             * @description Per-edge projection. Parallel to `target_states`
+             * @description Per-transition projection. Parallel to `target_states`
              *     and carries `requires_reason` so trigger UIs can mark the reason
-             *     textarea required for the matching (from, to) edge. Order mirrors
+             *     textarea required for the matching (from, to) transition. Order mirrors
              *     YAML declaration; not deduplicated.
              */
-            transitions: components["schemas"]["TransitionEdge"][];
+            transitions: components["schemas"]["Transition"][];
+            /**
+             * @description The transitions of `transitions` this caller may take, in the same order.
+             *     An update form offers, for the field, the targets of the transitions whose
+             *     `from` is the record's current value, plus no change.
+             */
+            actor_transitions: components["schemas"]["ActorTransition"][];
             /** @description Optional display label for the field; used when building the LLM prompt. */
             field_label?: string;
             /** @description Optional description of the field; used when building the LLM prompt. */
@@ -2397,6 +5495,14 @@ export interface components {
             intent_type: string;
             /** @enum {string} */
             provenance: "native" | "external";
+            /**
+             * @description The fields the action declares it writes (`effects.writes`), which are
+             *     its whole input: what its form and its MCP tool take, narrowed by the
+             *     caller's grant. Empty for a `read`, `list` or `delete` action, which
+             *     takes none. A write through the action stating another field is
+             *     refused `action_required`.
+             */
+            writes: string[];
         };
         /**
          * @description Per-tenant role declaration. Read-only metadata always
@@ -2417,20 +5523,11 @@ export interface components {
             description?: string;
         };
         /**
-         * @description Per-tenant skill declaration projected for users whose
-         *     role set satisfies the skill's YAML `constraints[]`.
-         */
-        UserVisibleSkill: {
-            name: string;
-            label?: string;
-            description?: string;
-        };
-        /**
          * @description A contract section name. `UserToolCatalog.admin_sections` is the
          *     subset the caller's roles can `update` (drives admin mutation pages).
          * @enum {string}
          */
-        ContractSectionName: "metadata" | "entities" | "roles" | "skills" | "actions" | "schemas" | "capabilities" | "flows" | "constraints" | "events" | "llm" | "embeddings" | "treatment" | "channels" | "channels/credentials" | "mcp_servers" | "quotas" | "timezone" | "process_model" | "authorization";
+        ContractSectionName: "metadata" | "entities" | "roles" | "actions" | "schemas" | "capabilities" | "flows" | "constraints" | "events" | "schedules" | "llm" | "embeddings" | "payments" | "treatment" | "channels" | "channels/credentials" | "api_keys" | "mcp_servers" | "quotas" | "timezone" | "identity" | "labels" | "authorization";
         UserToolCatalog: {
             tenant_name: string;
             user_name: string;
@@ -2477,14 +5574,9 @@ export interface components {
             /** @description Flows the user can `inspect` (open-by-default). */
             flows: components["schemas"]["UserVisibleFlow"][];
             /**
-             * @description Skills whose YAML `constraints[]` evaluate true for
-             *     the user.
-             */
-            skills: components["schemas"]["UserVisibleSkill"][];
-            /**
              * @description Contract sections the user can `update`,
              *     derived from `authorization.spec.{section}` policies. The dashboard
-             *     derives admin mutation pages (roles/skills/flows/authorization+
+             *     derives admin mutation pages (roles/flows/authorization+
              *     policies/state-machines/settings) and the admin-tier pages
              *     (imports, api-keys) from this. Sorted; may be empty.
              */
@@ -2496,21 +5588,54 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** @description The fields of a resolution. At least one is required — a body carrying none is refused *"patch body requires at least one mutable field"*. `status` is the resolution: the caller's approver authority is checked, the transition's rules are re-checked at commit, and a linked flow run is resumed in the same transaction; a body with only `decision_notes` annotates the request and changes no state. `resolved_by` and `resolved_at` are NOT settable — the approver is the authenticated caller and the time is when the resolution commits — and a body carrying either is refused rather than silently ignored. */
-        TransitionRequestResolveBody: {
+        ApprovalNoticeList: {
+            count: number;
+            approval_notices: components["schemas"]["ApprovalNotice"][];
+        };
+        /** @description One request that ended, as its requester is told. It holds no text. */
+        ApprovalNotice: {
+            /** Format: uuid */
+            approval_request_id: string;
+            /** @enum {string} */
+            status: "approved" | "rejected" | "expired";
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description The one thing a notice can be told, that it was seen. */
+        ApprovalNoticeSeenBody: {
+            /** @enum {boolean} */
+            seen: true;
+        };
+        ApprovalNoticeSeen: {
+            /** Format: uuid */
+            approval_request_id: string;
+            /** @enum {boolean} */
+            seen: true;
+        };
+        /** @description A decision on the request. `status` is required: the caller's approver authority is checked, the transition's rules are re-checked at commit, and a linked flow run is resumed in the same transaction. `decision_notes` are recorded WITH the decision and hash-chained as a digest beside it, so they cannot be changed afterwards — a body without `status` is refused. `resolved_by` and `resolved_at` are NOT settable — the approver is the authenticated caller and the time is when the resolution commits — and a body carrying either is refused rather than silently ignored. */
+        ApprovalRequestResolveBody: {
             /**
              * @description Only the two a caller may write. `pending` is an outcome, not a request: the `?status=` filter admits it because listing pending requests is a different question.
              * @enum {string}
              */
-            status?: "approved" | "rejected";
+            status: "approved" | "rejected";
             decision_notes?: string | null;
+            /** @description Only when approving a `tool_outcome` request: what the tool answered — the call happened, with this answer, which is sealed under the run's key and settles the call's directive. Rejecting says the call did not happen. Refused on any other request, and on a rejection. */
+            output?: {
+                [key: string]: unknown;
+            };
         };
         /**
-         * @description One of THREE statuses. There is no `expired` status: a transition request has no
-         *     deadline.
+         * @description `pending` until it is decided (`approved` / `rejected`) or its deadline passes undecided
+         *     (`expired`). A request raised on a transition declaring `timeout_seconds` carries that deadline
+         *     as `expires_at`; nobody can decide it after, and a run waiting on it ends. A `write`
+         *     request whose record changed since it was raised closes `superseded` when an approver
+         *     tries to approve it: the approval would no longer be for what was asked, and the run
+         *     waiting on it ends. A `write` request still `pending` when the run that raised it ends
+         *     closes `run_ended`: only that run could carry it out, so nobody can decide it after.
          * @enum {string}
          */
-        TransitionRequestStatus: "pending" | "approved" | "rejected";
+        ApprovalRequestStatus: "pending" | "approved" | "rejected" | "expired" | "superseded" | "run_ended";
         /** @description One record-field state machine. Every field is always present. */
         StateMachineInstance: {
             /** Format: uuid */
@@ -2538,39 +5663,217 @@ export interface components {
             payload?: {
                 [key: string]: unknown;
             };
-            /** @description Currently always absent. */
-            rule_evaluations?: {
-                [key: string]: unknown;
-            };
             /** Format: date-time */
             created_at: string;
         };
         /**
-         * @description A requested transition awaiting a decision. Note `transition_request_id`, not `id`, and
-         *     `target_state` for what the create body calls `requested_transition`.
+         * @description What an approval request holds. `transition` — a transition an actor may not take alone;
+         *     approved, the record's state moves. `write` — a create, update or delete a run held
+         *     because a `confirm` guard asked for a human and nobody was present; approved, the run
+         *     carries the write out, once, exactly as it was asked and only over the record the
+         *     approver saw. `role_assignment` — a grant of a role that would make its holder an approver
+         *     of a contract section, held for that section's current approvers; approved, the role is
+         *     granted in the decision. `tool_outcome` — a headless step's external tool call that may have
+         *     left and whose outcome nobody knows, settled by a person's word. `tool_call` — such a call a
+         *     guard held because nobody was present; approved by its quorum, the run sends it, once.
+         * @enum {string}
          */
-        TransitionRequest: {
+        ApprovalRequestKind: "transition" | "write" | "role_assignment" | "tool_outcome" | "tool_call";
+        ApprovalRequestCommon: {
             /** Format: uuid */
-            transition_request_id: string;
-            /** Format: uuid */
-            instance_id: string;
-            entity_name: string;
-            record_id: number;
-            current_state: string;
-            target_state: string;
-            field_name: string;
+            approval_request_id: string;
+            /** @description How many DISTINCT deciders must approve before the request is `approved`: `approvers`, the largest of a held write's checks. It stays `pending` until the last distinct approval; one rejection rejects it, and the originator never counts. */
+            quorum: number;
+            /** @description How many distinct deciders have approved so far. A request `superseded` after an approval voids them. */
+            approvals_given: number;
+            kind: components["schemas"]["ApprovalRequestKind"];
             /** @description Always present; `[]` when there are none. */
             required_roles: string[];
             reason?: string;
-            status: components["schemas"]["TransitionRequestStatus"];
+            status: components["schemas"]["ApprovalRequestStatus"];
             resolved_by?: string;
             /** Format: date-time */
             resolved_at?: string;
             decision_notes?: string;
+            /**
+             * Format: date-time
+             * @description When the request stops being decidable, from its `approval.timeout_seconds`. Past it the request is `expired`. Absent: the declaration has no deadline.
+             */
+            expires_at?: string;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        /**
+         * @description A requested transition awaiting a decision. Note `approval_request_id`, not `id`, and
+         *     `target_state` for what the create body calls `requested_transition`.
+         */
+        TransitionApprovalRequest: components["schemas"]["ApprovalRequestCommon"] & {
+            /** @enum {string} */
+            kind: "transition";
+            entity_name: string;
+            /** Format: uuid */
+            instance_id: string;
+            record_id: number;
+            /** @description The state the record was in when the request was raised. Present only to a caller who may read the record: deciding a request, or having raised it, does not make one a reader of its record. The request's `reason` is withheld from that caller too, since the runtime writes one naming this state when the requester gave none. */
+            current_state?: string;
+            target_state: string;
+            field_name: string;
+            /** @description The governed action the requester invoked, when it invoked one: a write that turned out to be this request. Recorded, never the judge: a transition request is judged by its transition (authorization to update the field, and the transition's `rules`). Absent when the request was raised directly. */
+            action_name?: string;
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "transition";
+        };
+        /**
+         * @description A write a headless run held for a human: a `confirm` guard asked for consent and nobody
+         *     was present to give it. `params` is exactly what an approval lets the run write, and
+         *     `guards` the guards that asked. An approval is carried out by the run, once:
+         *     `carried_out_at` says it was, and `not_carried_out_reason` says why it was not
+         *     (`identity_changed`, `superseded`, `run_ended` when the run ended without carrying it
+         *     out, or a refusal of the write floor).
+         */
+        WriteApprovalRequest: components["schemas"]["ApprovalRequestCommon"] & {
+            /** @enum {string} */
+            kind: "write";
+            entity_name: string;
+            /** @enum {string} */
+            verb: "create" | "update" | "delete";
+            /** @description The record written. Absent on a `create`, which has none yet. */
+            record_id?: number;
+            /** @description The write's fields, as the run will write them once approved. */
+            params: {
+                [key: string]: unknown;
+            };
+            /** @description Every `confirm` guard that asked, with the roles that decide it. Approving the write needs one of EVERY guard's roles; `required_roles` is their union, any of whom may reject it. */
+            guards: {
+                /** @description The guard's declared name: an entity check's `name`, or `<field>__<from>__<to>` for a state-machine transition. */
+                name: string;
+                /** @description What the contract declares the guard asks, in the reader's language (the check's or the transition's `description` in its i18n sidecar, else the canonical locale's) — the words a `409 confirmation_required` shows for the same guard. Absent when the contract declares none. */
+                prompt?: string;
+                deciders: string[];
+                /** @description How many DISTINCT deciders the guard needs (its declared `approvers`, 1 when none). */
+                quorum: number;
+            }[];
+            /** @description Who will own the created record. Present exactly on a `create`. */
+            owner_name?: string;
+            action_name?: string;
+            /** Format: date-time */
+            carried_out_at?: string;
+            not_carried_out_reason?: string;
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "write";
+        };
+        /**
+         * @description A grant of a role that would make its holder an approver of a contract section, held for
+         *     that section's current approvers. Approving it needs one of EVERY section's roles, and
+         *     never by whoever asked for the grant; approved, the role is granted in the decision, and
+         *     `carried_out_at` says it was, or `not_carried_out_reason` why it was not
+         *     (`assignment_held`: the person already holds it).
+         */
+        RoleAssignmentApprovalRequest: components["schemas"]["ApprovalRequestCommon"] & {
+            /** @enum {string} */
+            kind: "role_assignment";
+            /** @description Who the role would be granted to. */
+            assignee_name: string;
+            role_name: string;
+            /**
+             * Format: date-time
+             * @description When the grant would end. Absent for a permanent one.
+             */
+            assignment_expires_at?: string;
+            /** @description Each contract section the role would make its holder an approver of, with the roles that approve it now. Approving the grant needs one of EVERY section's roles; `required_roles` is their union, any of whom may reject it. */
+            sections: {
+                name: string;
+                deciders: string[];
+                /** @description How many DISTINCT deciders the guard needs (its declared `approvers`, 1 when none). */
+                quorum: number;
+            }[];
+            /** Format: date-time */
+            carried_out_at?: string;
+            not_carried_out_reason?: string;
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "role_assignment";
+        };
+        /**
+         * @description A headless step's external tool call that may have left and whose outcome nobody knows:
+         *     the call is never sent again, and the run went on at its `on_unknown` step. Only a
+         *     person's word settles it — it happened, with this answer, or it did not — for one of the
+         *     roles the tool names as `resolve_roles`. The directive holds the call; its arguments and
+         *     its answer are the run's sealed values and are never listed here.
+         */
+        ToolOutcomeApprovalRequest: components["schemas"]["ApprovalRequestCommon"] & {
+            /** @enum {string} */
+            kind: "tool_outcome";
+            /** Format: uuid */
+            tool_directive_id: string;
+            /** @description The one guard, `resolve_roles`, with the roles that decide it. */
+            guards: {
+                name: string;
+                deciders: string[];
+                /** @description How many DISTINCT deciders the guard needs (its declared `approvers`, 1 when none). */
+                quorum: number;
+            }[];
+            /** Format: date-time */
+            carried_out_at?: string;
+            not_carried_out_reason?: string;
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "tool_outcome";
+        };
+        /**
+         * @description A headless step's external tool call that a `confirm` guard held because nobody was present
+         *     to answer. Approving it needs one of EVERY guard's roles; approved, the run sends the
+         *     call once, through its directive, and `carried_out_at` says it did. The run waits on it.
+         */
+        ToolCallApprovalRequest: components["schemas"]["ApprovalRequestCommon"] & {
+            /** @enum {string} */
+            kind: "tool_call";
+            /** Format: uuid */
+            tool_directive_id: string;
+            /** @description The `confirm` guards that asked, each with the roles that decide it. */
+            guards: {
+                name: string;
+                deciders: string[];
+                /** @description How many DISTINCT deciders the guard needs (its declared `approvers`, 1 when none). */
+                quorum: number;
+            }[];
+            /** Format: date-time */
+            carried_out_at?: string;
+            not_carried_out_reason?: string;
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "tool_call";
+        };
+        /**
+         * @description One approval request, discriminated by `kind`: a transition (`TransitionApprovalRequest`),
+         *     a held write (`WriteApprovalRequest`), a grant of an approver role
+         *     (`RoleAssignmentApprovalRequest`), or a headless step's external tool call
+         *     (`ToolOutcomeApprovalRequest`, `ToolCallApprovalRequest`).
+         */
+        ApprovalRequest: components["schemas"]["TransitionApprovalRequest"] | components["schemas"]["WriteApprovalRequest"] | components["schemas"]["RoleAssignmentApprovalRequest"] | components["schemas"]["ToolOutcomeApprovalRequest"] | components["schemas"]["ToolCallApprovalRequest"];
+        RecordCounter: {
+            tenant_name: string;
+            entity_name: string;
+            last_value: number;
         };
         StateMachineInstanceList: {
             count: number;
@@ -2580,9 +5883,9 @@ export interface components {
             count: number;
             events: components["schemas"]["StateMachineEvent"][];
         };
-        TransitionRequestList: {
+        ApprovalRequestList: {
             count: number;
-            transition_requests: components["schemas"]["TransitionRequest"][];
+            approval_requests: components["schemas"]["ApprovalRequest"][];
         };
         /**
          * @description The flow-event vocabulary, shared by `listFlowEvents`'s `event_type` filter
@@ -2635,6 +5938,53 @@ export interface components {
              */
             updated_at: string;
         };
+        /** @description What the one `/health` handler every binary mounts answers (`createHealthHandler`, `@zarel-ai/platform-utils/health`). runtime-api declares no check, so it answers only `healthy`. */
+        Health: {
+            /** @enum {string} */
+            status: "healthy";
+            /** @enum {string} */
+            service: "runtime-api";
+            /** Format: date-time */
+            timestamp: string;
+        };
+        /**
+         * @description One webhook delivery of a record-service event to a subscription: what was sent and where
+         *     it stands. `payload` is the event's own payload, carried verbatim. A delivery not yet
+         *     attempted has `last_attempt_at`, `last_attempt`, `last_http_status` and `last_error`
+         *     null. `id` is what every attempt carries as `X-Delivery-Id`. When an attempt is retried
+         *     is the delivery queue's, and no column records it.
+         *
+         *     `status: unknown` — every attempt ran out and the last got no answer (`last_attempt`
+         *     `timeout`, `interrupted` or `server_error`), so the receiver may have it. `dead_letter` —
+         *     they ran out and the receiver refused it or was never reached.
+         */
+        EventDelivery: {
+            id: number;
+            tenant_name: string;
+            subscription_id: number;
+            event_name: string;
+            correlation_id: string;
+            payload: {
+                [key: string]: unknown;
+            };
+            /** @enum {string} */
+            status: "pending" | "delivered" | "failed" | "dead_letter" | "withdrawn" | "unknown";
+            attempts: number;
+            /** Format: date-time */
+            last_attempt_at: string | null;
+            /**
+             * @description What the last attempt established: `refused` (a non-2xx answer below 500, or a target refused before sending) and `unreachable` (no connection was made) leave the receiver without it; `timeout`, `interrupted` and `server_error` (a 5xx other than 503) may not. A 503 is `refused`: the receiver saying it did not process the request.
+             * @enum {string|null}
+             */
+            last_attempt: "delivered" | "refused" | "unreachable" | "timeout" | "interrupted" | "server_error" | null;
+            /** @description The HTTP status the last attempt got; null when it got no answer. */
+            last_http_status: number | null;
+            last_error: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
         /**
          * @description One appended flow lifecycle event. This is where per-step history lives: a step
          *     appears as an event whose `step_name` is set and whose `event_type` is one of
@@ -2664,8 +6014,8 @@ export interface components {
             created_at: string;
         };
         /**
-         * @description A suspended flow's resumption point. The `id` is the capability token an
-         *     external system presents to resolve the run.
+         * @description A suspended flow's resumption point, resolved with
+         *     `PATCH /runtime/flows/callbacks/{id}` under a runtime-class token.
          */
         FlowCallback: {
             /** Format: uuid */
@@ -2673,11 +6023,16 @@ export interface components {
             tenant_name: string;
             flow_name: string;
             session_id: string;
+            /**
+             * Format: uuid
+             * @description The run this callback answers one step of; it resumes that run, and no other.
+             */
+            flow_instance_id: string;
             event_name: string;
             step_name: string;
             /** @enum {string} */
             status: "pending" | "completed" | "timed_out" | "failed";
-            /** @description The saved state the run resumes from. Always present — `{}` when empty. */
+            /** @description The run's state when its step asked for the callback, with the step's resolved input under `_resolved_input`. A copy for the resolver: the run resumes from its own state, not this one. Always present — `{}` when empty, and once an erasure destroyed the run's key. */
             flow_state: {
                 [key: string]: unknown;
             };
@@ -2738,26 +6093,101 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
         };
+        /**
+         * @description The template a fetched directive names, with what a provider that sends the template (rather than its text) needs:
+         *     the locale the runtime rendered the body in and the link of its chain that chose it, the approval the runtime holds for
+         *     THAT locale of the version, the category the contract declares for it, and what each of its variables takes now, in the
+         *     template's own order. Read at the fetch, so a directive holds no value.
+         */
+        ChannelDirectiveContentTemplate: {
+            id: string;
+            version: number;
+            /** @description The locale the body was rendered in, one the template has a body in. */
+            locale: string;
+            /**
+             * @description The link of the locale chain that chose it (the recipient record's declared locale, the transport's hint, the canonical locale).
+             * @enum {string}
+             */
+            locale_source: "record" | "transport_hint" | "canonical";
+            approval: components["schemas"]["ChannelTemplateApproval"];
+            /** @enum {string} */
+            category?: "utility" | "marketing" | "authentication";
+            parameters: {
+                name: string;
+                value: string;
+            }[];
+        };
+        /**
+         * @description The provider's approval of a template version. A version the provider was never asked about reads `pending`: it is not
+         *     approved, and a send of it outside a freeform window is `template_not_approved`.
+         * @enum {string}
+         */
+        ChannelTemplateApproval: "pending" | "approved" | "paused" | "rejected";
+        /** @description The provider's state of ONE locale of a template version; it holds one template per `(version, locale)`. */
+        ChannelTemplateApprovalReport: {
+            /** @description A locale the template has a body in. */
+            locale: string;
+            status: components["schemas"]["ChannelTemplateApproval"];
+            /** @description The provider's own id for the template; an E.164- or email-shaped value is refused. */
+            provider_template_id?: string;
+        };
+        ChannelTemplateState: {
+            template_id: string;
+            version: number;
+            variables: {
+                name: string;
+                example?: string;
+            }[];
+            /** @enum {string} */
+            category?: "utility" | "marketing" | "authentication";
+            /** @description Each locale the version has a body in (the canonical locale's is the template's own, any other is its i18n sidecar's). */
+            locales: {
+                locale: string;
+                body: string;
+                approval: components["schemas"]["ChannelTemplateApproval"];
+                /** @description Whether the provider was ever asked about this locale, i.e. a state row exists for it. */
+                submitted: boolean;
+                provider_template_id?: string;
+            }[];
+        };
         ChannelDirectiveTemplateRef: {
             id: string;
             version: number;
+            /** @description The locale the body was rendered in; on the evidence of a send once its fetch was claimed. */
+            locale?: string;
+            /**
+             * @description The link of the locale chain that chose it.
+             * @enum {string}
+             */
+            locale_source?: "record" | "transport_hint" | "canonical";
         };
+        /**
+         * @description What the directive answers for: the turn of a session (a reply), or the record a reaction's `message`
+         *     effect was sent because of. Names, never an address.
+         */
         ChannelDirectiveCorrelation: {
             session_key: string;
             turn_seq: number;
+        } | {
+            origin: {
+                entity: string;
+                record_id: string;
+                rule: string;
+            };
         };
         /**
          * @description The claimed directive plus its resolved content. `fetch = claim`, so
-         *     receiving this body means the lease is now held by the caller's `jti`.
+         *     receiving this body means the caller holds the lease `lease_token` names.
          */
         ChannelDirectiveContent: {
             /** Format: uuid */
             id: string;
+            lease_token: components["schemas"]["ChannelDirectiveLeaseToken"];
             channel_name: components["schemas"]["ChannelName"];
             recipient_ref: components["schemas"]["ChannelPartyRef"];
             content_ref: components["schemas"]["ChannelContentRef"];
             delivery_mode: components["schemas"]["ChannelDeliveryMode"];
-            template?: components["schemas"]["ChannelDirectiveTemplateRef"];
+            template?: components["schemas"]["ChannelDirectiveContentTemplate"];
             correlation: components["schemas"]["ChannelDirectiveCorrelation"];
             /** Format: date-time */
             deadline_at?: string;
@@ -2768,33 +6198,339 @@ export interface components {
              *     authorized, audited read.
              */
             content: unknown;
+            /**
+             * @description The address of a person a reaction's `message` reaches through a `personal` field of a record
+             *     (`to: <reference>.<field>`), opened at this fetch and handed to the adapter in transit. It is
+             *     returned ONLY here, held by no directive, log, chain record or transition-schema table; absent for a party
+             *     the channel already knows.
+             */
+            recipient_address?: string;
+        };
+        /**
+         * Format: uuid
+         * @description The lease one claim of a payment directive minted. Every later step of that claim
+         *     presents it; one under another claim's lease is refused `409 lease_lost`.
+         */
+        PaymentDirectiveLeaseToken: string;
+        /**
+         * @description A payment directive's status: exactly the directive protocol's six. `sending`: the payments transition is
+         *     calling the provider, so an expired lease settles `unknown` and the call is never asked for
+         *     again. `unknown`: it may have reached the provider; only the provider's own word settles it.
+         * @enum {string}
+         */
+        PaymentDirectiveStatus: "pending" | "claimed" | "sending" | "sent" | "failed" | "unknown";
+        /**
+         * @description What a payment directive asks of the provider.
+         * @enum {string}
+         */
+        PaymentDirectiveKind: "checkout" | "refund" | "change" | "replace" | "cancel" | "cancel_replaced" | "reconcile";
+        PaymentDirectiveClaim: {
+            /**
+             * Format: uuid
+             * @description The directive's id, the idempotency key and external reference the payments transition hands the provider.
+             */
+            id: string;
+            /** @description The `payments.services[]` entry the directive is for, the credential's own. */
+            service: string;
+            kind: components["schemas"]["PaymentDirectiveKind"];
+            status: components["schemas"]["PaymentDirectiveStatus"];
+            /** @description The ledger transaction the directive acts for, by id. */
+            transaction_id: number | null;
+            /** @description The ledger subscription the directive acts for, by id. */
+            subscription_id: number | null;
+            /**
+             * @description What to send the provider: lines, amounts, the item, the effective date. Never an
+             *     address, and never a `personal` field's value.
+             */
+            request: {
+                [key: string]: unknown;
+            };
+            /** @description How many claims the directive has had, this one included. */
+            attempts: number;
+            lease_token: components["schemas"]["PaymentDirectiveLeaseToken"];
+        };
+        PaymentClaimableDirective: {
+            /**
+             * Format: uuid
+             * @description The directive's id, the idempotency key and external reference the payments transition hands the provider.
+             */
+            id: string;
+            /** @description The `payments.services[]` entry the directive is for, the credential's own. */
+            service: string;
+            kind: components["schemas"]["PaymentDirectiveKind"];
+            /**
+             * @description `pending`, or `claimed` under a lease that expired.
+             * @enum {string}
+             */
+            status: "pending" | "claimed";
+            transaction_id: number | null;
+            subscription_id: number | null;
+            /** @description What to send the provider. Never an address, and never a `personal` field's value. */
+            request: {
+                [key: string]: unknown;
+            };
+            /** @description How many claims the directive has had; 0 for one never claimed. */
+            attempts: number;
+        };
+        PaymentServiceOfCredential: {
+            /** @description The `payments.services[]` entry the credential names. */
+            service: string;
+            /** @description The installed provider adapter the service declares now. */
+            provider: string;
+        };
+        PaymentDirectiveHeld: {
+            /** Format: uuid */
+            id: string;
+            /** @description The `payments.services[]` entry the directive is for, the credential's own. */
+            service: string;
+            /** @description The installed provider adapter the service declares now. */
+            provider: string;
+            kind: components["schemas"]["PaymentDirectiveKind"];
+        };
+        PaymentDirectiveStep: {
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["PaymentDirectiveStatus"];
+        };
+        PaymentDirectiveLeaseBody: {
+            lease_token: components["schemas"]["PaymentDirectiveLeaseToken"];
+        };
+        /**
+         * @description The port's three answers. `accepted` names the `provider_ref` the provider created, and an
+         *     accepted checkout its `checkout_url` and `expires_at`, together; `refused` names its
+         *     `refusal_code` and nothing created; `unknown` names nothing.
+         */
+        PaymentDirectiveReportBody: {
+            lease_token: components["schemas"]["PaymentDirectiveLeaseToken"];
+            /** @enum {string} */
+            status: "accepted" | "refused" | "unknown";
+            /** @description What the provider calls what it created — a token, never prose. */
+            provider_ref?: string;
+            /**
+             * Format: uri
+             * @description An accepted checkout's page on the provider, over `https` alone.
+             */
+            checkout_url?: string;
+            /**
+             * Format: date-time
+             * @description When an accepted checkout's page expires.
+             */
+            expires_at?: string;
+            /** @description The provider's code for a refusal — a token, never prose. */
+            refusal_code?: string;
+        };
+        PaymentEventMoney: {
+            /** @description A non-negative decimal, at most four fractional digits. */
+            amount: string;
+            currency_code: string;
+        };
+        /**
+         * @description A provider's event as its adapter normalized it (`NormalizedPaymentEventSchema` in
+         *     `@zarel-ai/payment-port`), built from the state the provider answers, never from the webhook's body.
+         */
+        NormalizedPaymentEvent: {
+            /** @description The provider's id of the event, the deduplication key. */
+            event_id: string;
+            /** @enum {string} */
+            type: "payment.succeeded" | "payment.failed" | "payment.expired" | "subscription.activated" | "subscription.renewed" | "subscription.past_due" | "subscription.canceled" | "subscription.changed" | "refund.succeeded" | "refund.failed";
+            /** Format: date-time */
+            occurred_at: string;
+            /** @description The provider's reference of the payment, subscription or refund the event is about. */
+            provider_ref: string;
+            /** @description The idempotency key it was created with — the directive's id — when the provider carries it back. */
+            reference?: string;
+            amount?: components["schemas"]["PaymentEventMoney"];
+            fee?: components["schemas"]["PaymentEventMoney"];
+            net?: components["schemas"]["PaymentEventMoney"];
+            /** Format: date-time */
+            current_period_end?: string;
+        };
+        PaymentEventAdmission: {
+            /** @description Whether this is a redelivery, answered what the first delivery recorded. */
+            duplicate: boolean;
+            /**
+             * @description The ledger row the event settled — the transaction a `payment.*` or `refund.*` event settles, or
+             *     the subscription a `subscription.*` event does — and its status after it; whether the event moved
+             *     it, and if it did, what became of the outcome it owed (`not_owed` when it owed none) and why one
+             *     was refused; if it did not, why.
+             */
+            answer: components["schemas"]["PaymentEventTransactionAnswer"] | components["schemas"]["PaymentEventSubscriptionAnswer"];
+        };
+        PaymentEventTransactionAnswer: components["schemas"]["PaymentEventAnswerState"] & {
+            /** @description The transaction a `payment.*` or `refund.*` event settled. */
+            transaction_id: number;
+        };
+        PaymentEventSubscriptionAnswer: components["schemas"]["PaymentEventAnswerState"] & {
+            /** @description The subscription a `subscription.*` event settled. */
+            subscription_id: number;
+        };
+        PaymentEventAnswerState: {
+            moved: boolean;
+            status: string;
+            /** @enum {string} */
+            outcome?: "applied" | "refused" | "not_owed";
+            cause?: string;
+            /** @enum {string} */
+            why?: "superseded" | "already_paid" | "already_settled";
+        };
+        PaymentDirectiveProviderStatusBody: {
+            /**
+             * @description The provider did what the directive asked (`sent`), or did not (`failed`).
+             * @enum {string}
+             */
+            status: "sent" | "failed";
+        };
+        /**
+         * Format: uuid
+         * @description The lease one claim of a directive minted. Every transition of that
+         *     claim presents it; one under an earlier claim's lease is refused `409`.
+         */
+        ChannelDirectiveLeaseToken: string;
+        ChannelSendingRequest: {
+            lease_token: components["schemas"]["ChannelDirectiveLeaseToken"];
         };
         ChannelSendResult: {
-            /** @enum {string} */
-            status: "accepted" | "failed" | "deferred";
+            lease_token: components["schemas"]["ChannelDirectiveLeaseToken"];
+            status: components["schemas"]["ChannelSendResultStatus"];
             /**
              * @description Provider-supplied opaque id. MUST already be hashed by the adapter —
              *     an E.164- or email-shaped value is refused.
              */
             provider_message_id?: string;
             attested_by: components["schemas"]["ChannelAttestedBy"];
+            reason?: components["schemas"]["ChannelUndeliveredReason"];
+        };
+        /**
+         * @description Why a message did not leave: the closed vocabulary of `UNDELIVERED_REASONS` (`@zarel-ai/channel-port`).
+         *     Present only on a `failed` send. `cap_reached` and `record_gone` are the runtime's own: the first judged before
+         *     any adapter, the second found at the fetch when the record that caused a reaction's message no longer exists.
+         * @enum {string}
+         */
+        ChannelUndeliveredReason: "outside_window" | "no_prior_contact" | "template_not_approved" | "recipient_unknown" | "provider_refused" | "cap_reached" | "record_gone";
+        /**
+         * @description What a send established. `unknown`: it left and got no answer that said
+         *     whether the provider has it — never retried; the provider's own status
+         *     settles it.
+         * @enum {string}
+         */
+        ChannelSendResultStatus: "accepted" | "failed" | "deferred" | "unknown";
+        ChannelClaimableDirective: {
+            /** Format: uuid */
+            id: string;
+            channel_name: string;
+            /** @description The pseudonymous reference of the party the directive is for (never an address). */
+            recipient_ref: string;
+            status: components["schemas"]["ChannelDirectiveStatus"];
+            attempts: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /**
+         * @description A directive's lifecycle status. `sending`: being handed to the provider,
+         *     so a lost lease is never re-sent. `unknown`: handed over (or thrown
+         *     after it left) with no answer — never re-sent, settled by the provider's
+         *     own status. `failed`: the provider refused it (terminal).
+         * @enum {string}
+         */
+        ChannelDirectiveStatus: "pending" | "claimed" | "sending" | "deferred" | "sent" | "failed" | "unknown" | "dead" | "expired";
+        ChannelSendingAck: {
+            /** @enum {string} */
+            status: "sending";
+        };
+        ChannelProviderStatus: {
+            /** @enum {string} */
+            status: "sent" | "delivered" | "read" | "failed";
+            /** @description The provider's message id; an E.164- or email-shaped value is refused. */
+            provider_message_id: string;
+            provider_timestamp?: string;
+        };
+        ChannelDirectiveRecord: {
+            /** Format: uuid */
+            id: string;
+            channel_name: components["schemas"]["ChannelName"];
+            recipient_ref: components["schemas"]["ChannelPartyRef"];
+            content_ref: components["schemas"]["ChannelContentRef"];
+            /** @description The turn of a reply; `null` on a reaction's message, which names `origin`. */
+            turn_seq: number | null;
+            /** @description The record and rule a reaction's `message` effect was sent because of; `null` on a reply. */
+            origin: {
+                entity: string;
+                record_id: string;
+                rule: string;
+            } | null;
+            undelivered_reason: components["schemas"]["ChannelUndeliveredReason"] | null;
+            delivery_mode: components["schemas"]["ChannelDeliveryMode"];
+            status: components["schemas"]["ChannelDirectiveStatus"];
+            /** @enum {string|null} */
+            send_status: "accepted" | "failed" | "deferred" | "unknown" | null;
+            /** @enum {string|null} */
+            attested_by: "runtime" | "channel_provider" | null;
+            attempts: number;
+            provider_message_id: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        PaymentOutcomeRetry: {
+            transaction_id: number;
+            /** @enum {string} */
+            outcome: "applied" | "refused";
+            /** @description Why the outcome was refused again; present only when `outcome` is `refused`. */
+            cause?: string;
+        };
+        PaymentIssueList: {
+            issues: (components["schemas"]["PaymentOutcomeRefusedIssue"] | components["schemas"]["PaymentDirectiveUnsettledIssue"])[];
+        };
+        PaymentOutcomeRefusedIssue: {
+            /** @enum {string} */
+            kind: "outcome_refused";
+            entity: string;
+            id: number;
+            service: string;
+            status: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        PaymentDirectiveUnsettledIssue: {
+            /** @enum {string} */
+            kind: "directive_unsettled";
+            /** Format: uuid */
+            id: string;
+            service: string;
+            /** @enum {string} */
+            directive_kind: "checkout" | "refund" | "change" | "replace" | "cancel" | "cancel_replaced" | "reconcile";
+            /** @enum {string} */
+            status: "failed" | "unknown";
+            transaction_id: number | null;
+            subscription_id: number | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ChannelDirectiveList: {
+            directives: components["schemas"]["ChannelDirectiveRecord"][];
         };
         ChannelSendResultAck: {
-            /**
-             * @description The directive's resulting lifecycle status.
-             * @enum {string}
-             */
-            status: "pending" | "claimed" | "deferred" | "sent" | "failed" | "dead" | "expired";
+            status: components["schemas"]["ChannelDirectiveStatus"];
             /**
              * @description The reported send outcome; `null` until a terminal report.
              * @enum {string|null}
              */
-            send_status: "accepted" | "failed" | "deferred" | null;
+            send_status: "accepted" | "failed" | "deferred" | "unknown" | null;
         };
         RuntimeSseConversationTurnCreatedPayload: {
             session_key: string;
             turn_number: number;
             role: string;
+            /**
+             * @description How the turn settled. `failed` is an assistant turn refused before it
+             *     acted: it answers the person's turn with no reply, and its transcript
+             *     turn holds only the refusal's code. A turn is announced once it
+             *     settles, so a `pending` answer is announced when it settles, under
+             *     its own `turn_number`.
+             * @enum {string}
+             */
+            state: "answered" | "failed";
             intent_type?: string;
             flow?: {
                 [key: string]: unknown;
@@ -2808,6 +6544,144 @@ export interface components {
         };
     };
     responses: {
+        /** @description The directive's status after the step. */
+        PaymentDirectiveStepOk: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessEnvelope"] & {
+                    data: components["schemas"]["PaymentDirectiveStep"];
+                };
+            };
+        };
+        /**
+         * @description `payment_report_retry`: a word on a directive's call that moves its payment — the payments transition's
+         *     `refused` or `accepted` report, or the provider's `failed` word — kept nothing: the payment it
+         *     moves changed while it was judged, a
+         *     fault of the platform stopped it, or the runtime is settling as many payments as it holds
+         *     connections for. Say it again after `Retry-After`.
+         */
+        PaymentRefusalRetry: {
+            headers: {
+                /** @description Seconds to wait before saying it again. */
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /**
+         * @description `lease_lost`: the directive is not held under this lease. The payments transition must stop, and must not
+         *     call the provider.
+         */
+        PaymentDirectiveLeaseLost: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /**
+         * @description The record, in the standard success envelope. `ETag` is its version, for `If-Match` on a
+         *     later write. A write's answer that withholds the row (`{ id }`) carries none.
+         */
+        VersionedRecord: {
+            headers: {
+                /** @description The row's version, a strong entity tag. Opaque, and compared for equality only. */
+                ETag?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessEnvelope"];
+            };
+        };
+        /**
+         * @description `record_version_mismatch`: the record moved past the version `If-Match` stated, and nothing
+         *     was written. `current` and `ETag` carry the record as it is now, to a caller who may read it.
+         */
+        RecordVersionMismatch: {
+            headers: {
+                /** @description The version `current` is at. */
+                ETag?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"] & {
+                    current?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        /**
+         * @description The record a write left, in the standard success envelope — or `{ id }` when the caller may
+         *     not read it. `ETag` is its version; an answer that withholds the row carries none.
+         *     `deduplicated: true` when this request's `Idempotency-Key` had already been carried out:
+         *     nothing was written, and `data` is the record as it now stands.
+         */
+        VersionedRecordWrite: {
+            headers: {
+                /** @description The row's version, a strong entity tag. Opaque, and compared for equality only. */
+                ETag?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["RecordWriteEnvelope"];
+            };
+        };
+        /**
+         * @description The write's outcome, in the standard success envelope. `deduplicated: true` when this
+         *     request's `Idempotency-Key` had already been carried out, and nothing was written.
+         */
+        RecordWrite: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["RecordWriteEnvelope"];
+            };
+        };
+        /**
+         * @description This request's `Idempotency-Key` had already been carried out: nothing was written, and
+         *     `data` is the record as it now stands — `{ id }` for a delete, or for a row the caller may
+         *     not read. `ETag` is its version when the record is answered.
+         */
+        ReplayedRecordWrite: {
+            headers: {
+                /** @description The row's version, a strong entity tag. Absent when `data` withholds the row. */
+                ETag?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessEnvelope"] & {
+                    data: {
+                        [key: string]: unknown;
+                    } | null;
+                    /** @enum {boolean} */
+                    deduplicated: true;
+                };
+            };
+        };
+        /**
+         * @description This request's `Idempotency-Key` had already been carried out: nothing was written, and
+         *     `data` is the assignment as it now stands — `{ user_name, role_name }` once nothing grants
+         *     it.
+         */
+        ReplayedRoleAssignmentWrite: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessEnvelope"] & {
+                    data: components["schemas"]["RoleAssignment"];
+                    /** @enum {boolean} */
+                    deduplicated: true;
+                };
+            };
+        };
         /** @description Standard success envelope */
         OkEnvelope: {
             headers: {
@@ -2853,7 +6727,7 @@ export interface components {
                 "application/json": components["schemas"]["ErrorResponse"];
             };
         };
-        /** @description A precondition on the tenant's configuration is unmet — the resolved LLM service has no credential (`NO_CREDENTIAL_CONFIGURED`) or one that cannot be read (`CREDENTIAL_UNREADABLE`). Not an authorization failure: the actor may use the service. */
+        /** @description A precondition on the tenant's configuration is unmet — the resolved LLM service has no credential (`NO_CREDENTIAL_CONFIGURED`) or one that cannot be read (`CREDENTIAL_UNREADABLE`), or names a model its provider answered it does not serve (`MODEL_UNAVAILABLE`). Not an authorization failure: the actor may use the service. */
         PreconditionFailed: {
             headers: {
                 [name: string]: unknown;
@@ -2862,7 +6736,7 @@ export interface components {
                 "application/json": components["schemas"]["ErrorResponse"];
             };
         };
-        /** @description A declared conversational ceiling is reached: `CONVERSATION_TURN_LIMIT` (the per-role turn cap) or `CONVERSATION_TOKEN_LIMIT` (the per-role token ceiling — also what a fail-CLOSED metering fault answers for an anonymous party). Governed limits, not infrastructure throttling: the code says which ceiling, and the actor's own contract set it. Both answer 429. */
+        /** @description A declared conversational ceiling is reached: `CONVERSATION_TURN_LIMIT` (the per-role turn cap) or `CONVERSATION_TOKEN_LIMIT` (the per-role token ceiling — also what a fail-CLOSED metering fault answers for an anonymous party or under a `hard` cap). Governed limits, not infrastructure throttling: the code says which ceiling, and the actor's own contract set it. Both answer 429. */
         TooManyRequests: {
             headers: {
                 [name: string]: unknown;
@@ -2900,9 +6774,10 @@ export interface components {
         };
         /**
          * @description The write was blocked: `error.code` is
-         *     `phase_not_allowed` (action not allowed in the record's current process
-         *     phase) or `precondition_failed` (a declared precondition evaluated false
-         *     against the real record set).
+         *     `precondition_failed` (a declared precondition evaluated false
+         *     against the real record set), `binding_violation`, or
+         *     `validation_violation` (a rule of the contract refused it, answered
+         *     in the rule's own words: `ErrorResponse`'s `error.violation`).
          */
         GovernanceUnprocessable: {
             headers: {
@@ -2913,10 +6788,32 @@ export interface components {
             };
         };
         /**
-         * @description A `confirm` guard (an entity check or a transition edge)
+         * @description A `confirm` guard (an entity check or a transition)
          *     paused this write pending human consent; the write is not performed.
          *     Re-submit the IDENTICAL write with the returned token in the
          *     `X-Zarel-Confirmation-Token` header before `expires_at`.
+         *
+         *     The same status with `error.code` = `pending_person_decision`, and no
+         *     `confirmation`, is the answer to an API key: a key cannot consent to
+         *     its own write, so it is given no token, and a token it sends counts
+         *     for nothing. The write is held for a person, who decides it on
+         *     `POST /runtime/confirmations/{id}`; `error.pending_decision` says which.
+         *     A guard that names nobody who could decide it refuses a key's write
+         *     instead, `403` with `error.code` = `no_decider`.
+         *
+         *     The same status with `error.code` = `world_changed`, and no
+         *     `confirmation`, is a write whose verdict no longer held once the
+         *     write could commit: something it was judged against — a record, a
+         *     state, a role — changed in between, by another write, or a publication
+         *     moved the contract's version. The write is not performed; proposing it
+         *     again is judged anew against what holds now.
+         *
+         *     The same status with `error.code` = `subject_erased`, `error.type` =
+         *     `conflict` and no `confirmation`, is a write of a `personal` value for a
+         *     data subject that has been erased: its key is destroyed, and nothing is
+         *     written under it again. The write is not performed, and proposing it
+         *     again is refused the same way; a write that carries no `personal` value
+         *     for that subject is not refused.
          */
         ConfirmationRequired: {
             headers: {
@@ -2927,7 +6824,7 @@ export interface components {
                     error?: {
                         confirmation?: {
                             /**
-                             * @description Every `confirm` guard that fired on this write. One
+                             * @description Every check asking a person (`approved_by`) that fired on this write. One
                              *     write can fire several at once, and the token below
                              *     is bound to the WHOLE set — so a client must render
                              *     every prompt before retrying. Showing one of them
@@ -2938,13 +6835,31 @@ export interface components {
                                 /**
                                  * @description The guard's own name — an entity check's `name`,
                                  *     or `<field>__<from>__<to>` for a state-machine
-                                 *     edge. Never a governed action name.
+                                 *     transition. Never a governed action name.
                                  */
                                 name: string;
                                 prompt: string;
                             }[];
                             /** @description The `zct1.…` confirmation token to echo in the retry header. */
                             token?: string;
+                            /** Format: date-time */
+                            expires_at: string;
+                        };
+                        /**
+                         * @description The write held for a person, on `pending_person_decision`. It
+                         *     carries nothing the caller could consent with.
+                         */
+                        pending_decision?: {
+                            /**
+                             * Format: uuid
+                             * @description The challenge a person decides on `POST /runtime/confirmations/{id}`.
+                             */
+                            id: string;
+                            prompt: string;
+                            guards: {
+                                name: string;
+                                prompt: string;
+                            }[];
                             /** Format: date-time */
                             expires_at: string;
                         };
@@ -2986,18 +6901,94 @@ export interface components {
         };
     };
     parameters: {
+        /**
+         * @description The record's version this write was computed from: the strong entity tag a read of the
+         *     record, or a write's answer, published in `ETag`. Exactly one tag; `*`, a weak tag and a
+         *     list name no one version.
+         */
+        IfMatchRecordVersion: string;
         /** @description Canonical natural-key identifier */
         NamePath: string;
         EntityNamePath: string;
         /** @description Egress directive id */
         ChannelDirectiveIdPath: string;
+        /** @description Payment directive id */
+        PaymentDirectiveIdPath: string;
         RequestId: string;
+        /**
+         * @description The write's idempotency key, 64 lowercase hex characters the caller
+         *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+         *     attempt). A write sent again under one key by one actor, on one
+         *     operation and record, is carried out once: the second writes nothing
+         *     and answers `200` with `deduplicated: true` and the record as it now
+         *     stands (`{ id }` for a delete, or for a row the caller may not read).
+         *     The operation is the action dispatched, the record surface's
+         *     `create`, `update` or `delete` on its entity, or a role assignment's
+         *     grant, update or revoke, whose record is the assignment its path, or a
+         *     grant's body, names, and whose answer is the assignment as it now
+         *     stands, or an event subscription's create, patch or deactivate, whose
+         *     answer is the subscription as it now stands, or a credential's set or
+         *     delete on its kind, whose record is the name its path carries: a set
+         *     answers the credential as it now stands, masked (`data: null` once it
+         *     is gone, and to a caller who may no longer manage credentials), and a
+         *     delete the `204` its first answer was, or an approval request's
+         *     raise or decision, whose record is the request the path names (a raise
+         *     names none) and whose answer is the request as it now stands, or the
+         *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+         *     of a request the caller may not read once it cannot, or a flow
+         *     callback's resolution, whose record is the callback the path names and
+         *     whose answer is the callback it settled, or the `404` of a run the
+         *     caller may no longer see, or a channel binding's verification, whose
+         *     record is the binding the path names and whose answer is the binding
+         *     as it now stands (`{ id }` for a caller who may not read it), or a data
+         *     subject's erasure, whose record is the subject its path names and whose
+         *     answer is the first `200`, or a person's MCP connection finished or
+         *     revoked, whose record is the namespace its path names and whose answer
+         *     is the connection the key made (`data: null` once it was revoked or
+         *     replaced) or the `204` of the revoke, or `409
+         *     idempotent_write_in_progress` while the first finish is still
+         *     exchanging its code, or a conversation session's
+         *     create, which names no record and whose answer is the session the key
+         *     made as it now stands, or a decision on a write an external agent is
+         *     waiting on, whose record is the challenge its path names and whose
+         *     answer is the first decision's outcome, or `409
+         *     idempotent_write_in_progress` while the write it confirmed is still
+         *     being carried out. A credential code's issue, whose record is the
+         *     person its path names, and a person's MCP connection start, whose
+         *     record is the namespace its path names, answer a secret kept only as a
+         *     digest, so a replay of either answers `409
+         *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+         *     step is a new request under a new key, which voids the earlier
+         *     secret. An entity's recompute, whose record is the entity its path
+         *     names, is carried out as a job, and its answer is `202`,
+         *     `deduplicated: true`, with the job its key made as it now stands. A
+         *     conversation session's clear declares the
+         *     header too, and needs no ledger: every attempt answers the same `200`,
+         *     and a session cleared already is written to no more. So does a
+         *     state-machine instance's and a trace's replay, which write nothing:
+         *     each attempt is answered on the state as it then stands, and its key
+         *     is read for its shape only. So does a synced entity's event, which its
+         *     own `(source, id)` dedupes: an attempt sent again by a caller still
+         *     admitted writes nothing and is answered the outcome the log holds. The
+         *     ledger holds the key
+         *     and never the body, so a key sent again with another body is still
+         *     that first write. A failed write holds no key, so it can be sent again
+         *     under it. A key is held for an identified caller (a named principal,
+         *     or a party by its channel and pseudonym). On a dispatch of `read` or
+         *     `list`, which write nothing, and of an `update` or `delete` that names
+         *     no record, which is refused, a well-formed key does nothing. A
+         *     malformed one is refused `400 idempotency_key_invalid` before anything
+         *     else is judged. Declaring this header is what tells a client it may
+         *     send the operation again after a `5xx` or a lost answer.
+         */
+        IdempotencyKey: components["schemas"]["ChannelIdempotencyKey"];
         /**
          * @description The self-confirmation retry token from a prior `409
          *     confirmation_required` response. Re-submit the IDENTICAL write carrying
          *     this header to proceed. The token is bound to the exact write
          *     (tenant/actor/contract-version/action/entity/verb/record/params) and
-         *     expires; it is read only from this header, never the body.
+         *     expires; it is read only from this header, never the body. An API key
+         *     is never issued one, and one it sends counts for nothing.
          */
         ConfirmationToken: string;
         /**
@@ -3018,6 +7009,49 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    exchangeRuntimeApiKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApiKeyExchangeRequest"];
+            };
+        };
+        responses: {
+            /** @description The token. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyExchangeResponse"];
+                };
+            };
+            /** @description The key was refused, for any reason. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyExchangeRefusal"];
+                };
+            };
+            /** @description The key could not be looked up, signed for or recorded. No token was issued. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getBranding: {
         parameters: {
             query?: {
@@ -3062,6 +7096,28 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getRegistrationStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether registration is open. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationStatusResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     listLlmServices: {
         parameters: {
             query: {
@@ -3084,7 +7140,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["OkEnvelope"];
+            /** @description The services the actor may use in `?scope=`, each with its label in the request's locale. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["LlmService"][];
+                    };
+                };
+            };
             400: components["responses"]["UnsupportedLocaleError"];
         };
     };
@@ -3112,7 +7178,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["OkEnvelope"];
+            /** @description The service, with its label in the request's locale. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["LlmService"];
+                    };
+                };
+            };
             400: components["responses"]["UnsupportedLocaleError"];
             404: components["responses"]["NotFound"];
         };
@@ -3173,7 +7249,75 @@ export interface operations {
     setLlmCredential: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path: {
                 service_name: string;
             };
@@ -3195,7 +7339,75 @@ export interface operations {
     deleteLlmCredential: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path: {
                 service_name: string;
             };
@@ -3210,8 +7422,1006 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    listMcpConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's connections. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["McpConnection"][];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    applySyncEvent: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A synced entity (`sync` on its declaration). */
+                entity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/cloudevents+json": components["schemas"]["SyncCloudEvent"];
+                "application/json": components["schemas"]["SyncCloudEventData"];
+            };
+        };
+        responses: {
+            /** @description The event's outcome, `applied` or `stale`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["SyncEventAnswer"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            /** @description The event was judged and refused. The log holds the refusal, and a redelivery is answered with it. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        success: false;
+                        data: components["schemas"]["SyncEventAnswer"];
+                    };
+                };
+            };
+        };
+    };
+    getSyncedEntitySchema: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A synced entity (`sync` on its declaration). */
+                entity: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The JSON Schema 2020-12 document. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncedEntitySchema"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    startMcpConnection: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The `namespace` of a declared `auth: { as: person, type: authorization_code }` server. */
+                namespace: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The start, and where the caller's browser goes. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["McpConnectionStart"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `MCP_CLIENT_NOT_STORED`: the server is declared `pre_registered` and its client is not stored for its URL. `idempotent_write_answer_not_repeatable`: carried out under this `Idempotency-Key`, and its answer cannot be repeated; start again under a new key. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The third party's authorization server could not be used (`MCP_AUTHORIZATION_SERVER_REFUSED`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteMcpConnection: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The `namespace` of a declared `auth: { as: person, type: authorization_code }` server. */
+                namespace: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    finishMcpConnection: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The `namespace` the connection was started for. */
+                namespace: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpConnectionCallback"];
+            };
+        };
+        responses: {
+            /** @description This request's `Idempotency-Key` had already been carried out: nothing was spent, and `data` is the connection it made, or `null` once that is no longer the caller's live one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["McpConnection"] | null;
+                        /** @enum {boolean} */
+                        deduplicated: true;
+                    };
+                };
+            };
+            /** @description The caller's connection. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["McpConnection"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `MCP_CLIENT_NOT_STORED`: the server is declared `pre_registered` and its client is not stored for its URL. `idempotent_write_in_progress`: sent again under its key while the first is still exchanging its code; send it again under the same key after `Retry-After`. */
+            409: {
+                headers: {
+                    /** @description Seconds to wait before sending it again, on `idempotent_write_in_progress`. */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The third party's authorization server refused the code (`MCP_AUTHORIZATION_SERVER_REFUSED`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listMcpCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Masked metadata, one entry per stored credential (empty when not authorized). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["McpCredentialMetadata"][];
+                    };
+                };
+            };
+        };
+    };
+    getMcpCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The `namespace` of a declared `mcp_servers[]` entry. The credential keys to that
+                 *     declaration, which is the tenant's own; nothing in a contract names a credential.
+                 */
+                namespace: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Masked metadata for the credential. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["McpCredentialMetadata"];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setMcpCredential: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /**
+                 * @description The `namespace` of a declared `mcp_servers[]` entry. The credential keys to that
+                 *     declaration, which is the tenant's own; nothing in a contract names a credential.
+                 */
+                namespace: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpCredentialWriteBody"];
+            };
+        };
+        responses: {
+            /** @description The credential was stored; masked metadata. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["McpCredentialMetadata"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteMcpCredential: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /**
+                 * @description The `namespace` of a declared `mcp_servers[]` entry. The credential keys to that
+                 *     declaration, which is the tenant's own; nothing in a contract names a credential.
+                 */
+                namespace: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listIdentityUpstreamCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Masked metadata, one entry per stored client secret (empty when not authorized). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["IdentityUpstreamCredentialMetadata"][];
+                    };
+                };
+            };
+        };
+    };
+    getIdentityUpstreamCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The `name` of a declared `identity.upstreams[]` entry. The client secret keys to that
+                 *     declaration, which is the tenant's own; nothing in a contract names a secret.
+                 */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Masked metadata for the client secret. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["IdentityUpstreamCredentialMetadata"];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setIdentityUpstreamCredential: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /**
+                 * @description The `name` of a declared `identity.upstreams[]` entry. The client secret keys to that
+                 *     declaration, which is the tenant's own; nothing in a contract names a secret.
+                 */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityUpstreamCredentialWriteBody"];
+            };
+        };
+        responses: {
+            /** @description The client secret was stored; masked metadata. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["IdentityUpstreamCredentialMetadata"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteIdentityUpstreamCredential: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /**
+                 * @description The `name` of a declared `identity.upstreams[]` entry. The client secret keys to that
+                 *     declaration, which is the tenant's own; nothing in a contract names a secret.
+                 */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
         };
     };
     listEmbeddingCredentials: {
@@ -3250,7 +8460,75 @@ export interface operations {
     setEmbeddingCredential: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path: {
                 /**
                  * @description The DECLARED embedding-service name from `embeddings.services[]`
@@ -3278,7 +8556,75 @@ export interface operations {
     deleteEmbeddingCredential: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path: {
                 /**
                  * @description The DECLARED embedding-service name from `embeddings.services[]`
@@ -3299,6 +8645,517 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listChannelCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's channel credentials, masked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ChannelCredential"][];
+                    };
+                };
+            };
+        };
+    };
+    getChannelCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The DECLARED channel name from `channels[]`. The transport is resolved from that declaration
+                 *     server-side, and custody records it, so a token written for one transport is never handed to
+                 *     another's adapter.
+                 */
+                channel_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The channel's provider credential, masked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ChannelCredential"];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setChannelCredential: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /**
+                 * @description The DECLARED channel name from `channels[]`. The transport is resolved from that declaration
+                 *     server-side, and custody records it, so a token written for one transport is never handed to
+                 *     another's adapter.
+                 */
+                channel_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelCredentialWriteBody"];
+            };
+        };
+        responses: {
+            /**
+             * @description The credential custody stored, masked. A replay of the key answers `deduplicated: true` and
+             *     the credential as it now stands, or `null` once it is gone.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ChannelCredential"] | null;
+                        /** @enum {boolean} */
+                        deduplicated?: true;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteChannelCredential: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /**
+                 * @description The DECLARED channel name from `channels[]`. The transport is resolved from that declaration
+                 *     server-side, and custody records it, so a token written for one transport is never handed to
+                 *     another's adapter.
+                 */
+                channel_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listPaymentCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's payment credentials, masked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["PaymentCredential"][];
+                    };
+                };
+            };
+        };
+    };
+    getPaymentCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The DECLARED payments service name from `payments.services[]` — not the provider. The
+                 *     provider is resolved from that declaration server-side, and custody records it, so a key
+                 *     written for one provider is never handed to another's adapter.
+                 */
+                service_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The service's payment credential, masked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["PaymentCredential"];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setPaymentCredential: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /**
+                 * @description The DECLARED payments service name from `payments.services[]` — not the provider. The
+                 *     provider is resolved from that declaration server-side, and custody records it, so a key
+                 *     written for one provider is never handed to another's adapter.
+                 */
+                service_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentCredentialWriteBody"];
+            };
+        };
+        responses: {
+            /**
+             * @description The credential custody stored, masked. A replay of the key answers `deduplicated: true` and
+             *     the credential as it now stands, or `null` once it is gone.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["PaymentCredential"] | null;
+                        /** @enum {boolean} */
+                        deduplicated?: true;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deletePaymentCredential: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /**
+                 * @description The DECLARED payments service name from `payments.services[]` — not the provider. The
+                 *     provider is resolved from that declaration server-side, and custody records it, so a key
+                 *     written for one provider is never handed to another's adapter.
+                 */
+                service_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -3318,7 +9175,14 @@ export interface operations {
                  *     `op` is one of `eq`, `neq`, `contains`, `startsWith`, `endsWith`, `gt`, `gte`, `lt`,
                  *     `lte`, `between`, `in`, `not_in`, `before`, `after`, `is_empty`, `is_not_empty`; an
                  *     unknown one is a 400 `invalid_filter_operator`. Operator-versus-field-type validation
-                 *     is NOT applied server-side.
+                 *     is NOT applied server-side. A filter on a field the contract declares `personal` is a
+                 *     400 `validation_error` naming it: its value is sealed, and never read by the database.
+                 *     A filter names a declared field, a member of one that holds an object (`price.amount`),
+                 *     or a field computed when read that the database can compute for every row; anything
+                 *     else is a 400 naming it — `unknown_field` for a name the entity does not declare (`id`
+                 *     and a path through a reference included), `field_not_queryable` for a computed field
+                 *     the database cannot compare, saying why. The tool catalog marks such a field
+                 *     `not_queryable`.
                  *
                  *     The bracket-expanded spelling of the last two — `filters[f][op]=gt&filters[f][value]=3`
                  *     — is accepted and equivalent, which is why the value schema is unconstrained: all three
@@ -3329,7 +9193,10 @@ export interface operations {
                 };
                 /**
                  * @description JSON-encoded `[{field, dir}]`, e.g. `sort=[{"field":"created_at","dir":"desc"}]`.
-                 *     `dir` is `asc` or `desc`; an unknown field or an unknown direction is a 400.
+                 *     `dir` is `asc` or `desc`; an unknown direction is a 400 `invalid_sort_dir`, a field the
+                 *     contract declares `personal` a 400 `validation_error`, an undeclared field (a path
+                 *     included) a 400 `unknown_field`, and a computed field the database cannot compare a 400
+                 *     `field_not_queryable`. `created_at` and `updated_at` are the row's own columns.
                  *     Absent (or `[]`), the list is ordered by the entity's declared `default_sort`, and by
                  *     `created_at` newest first when it declares none. A `sort` sent here replaces the
                  *     declared one outright; the two are never merged.
@@ -3357,9 +9224,77 @@ export interface operations {
                  *     confirmation_required` response. Re-submit the IDENTICAL write carrying
                  *     this header to proceed. The token is bound to the exact write
                  *     (tenant/actor/contract-version/action/entity/verb/record/params) and
-                 *     expires; it is read only from this header, never the body.
+                 *     expires; it is read only from this header, never the body. An API key
+                 *     is never issued one, and one it sends counts for nothing.
                  */
                 "X-Zarel-Confirmation-Token"?: components["parameters"]["ConfirmationToken"];
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
             };
             path: {
                 entity_name: components["parameters"]["EntityNamePath"];
@@ -3372,10 +9307,68 @@ export interface operations {
             };
         };
         responses: {
-            201: components["responses"]["OkEnvelope"];
+            200: components["responses"]["ReplayedRecordWrite"];
+            201: components["responses"]["VersionedRecord"];
             400: components["responses"]["ActionRequired"];
             409: components["responses"]["ConfirmationRequired"];
             422: components["responses"]["GovernanceUnprocessable"];
+        };
+    };
+    getRuntimeRecordAvailability: {
+        parameters: {
+            query: {
+                /** @description The id of the record the exclusion is `over` (the professional, the room). */
+                resource: string;
+                /** @description Start of the window, inclusive (a datetime; one with no zone is read in the tenant's timezone). */
+                from: string;
+                /** @description End of the window, exclusive; at most 31 days after `from`. */
+                to: string;
+                /** @description The length of the slot wanted, in milliseconds. */
+                duration: string;
+                /** @description The distance between two slots' starts, in milliseconds. The `duration` when absent; the window may ask for at most 10000 slots. */
+                step?: string;
+            };
+            header?: never;
+            path: {
+                entity_name: components["parameters"]["EntityNamePath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The free slots, ascending. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["RecordAvailability"];
+                    };
+                };
+            };
+            /** @description invalid_resource, invalid_range, invalid_duration or invalid_step — a parameter missing, malformed, or asking for too much */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description entity_not_found, or availability_not_declared — no exclusion of the entity declares `within` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description no_timezone — the tenant declares no timezone, so its hours name no instant */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     getRuntimeRecord: {
@@ -3384,13 +9377,18 @@ export interface operations {
             header?: never;
             path: {
                 entity_name: components["parameters"]["EntityNamePath"];
+                /**
+                 * @description The record's id, in decimal: a positive integer no greater than 2147483647 (the record id
+                 *     column is `INTEGER`). Any other spelling — `0`, a sign, a leading zero, an exponent, a
+                 *     fraction — is refused `400`.
+                 */
                 id: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["OkEnvelope"];
+            200: components["responses"]["VersionedRecord"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -3403,21 +9401,103 @@ export interface operations {
                  *     confirmation_required` response. Re-submit the IDENTICAL write carrying
                  *     this header to proceed. The token is bound to the exact write
                  *     (tenant/actor/contract-version/action/entity/verb/record/params) and
-                 *     expires; it is read only from this header, never the body.
+                 *     expires; it is read only from this header, never the body. An API key
+                 *     is never issued one, and one it sends counts for nothing.
                  */
                 "X-Zarel-Confirmation-Token"?: components["parameters"]["ConfirmationToken"];
+                /**
+                 * @description The record's version this write was computed from: the strong entity tag a read of the
+                 *     record, or a write's answer, published in `ETag`. Exactly one tag; `*`, a weak tag and a
+                 *     list name no one version.
+                 */
+                "If-Match"?: components["parameters"]["IfMatchRecordVersion"];
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
             };
             path: {
                 entity_name: components["parameters"]["EntityNamePath"];
+                /**
+                 * @description The record's id, in decimal: a positive integer no greater than 2147483647 (the record id
+                 *     column is `INTEGER`). Any other spelling — `0`, a sign, a leading zero, an exponent, a
+                 *     fraction — is refused `400`.
+                 */
                 id: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["OkEnvelope"];
+            200: components["responses"]["RecordWrite"];
             400: components["responses"]["ActionRequired"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["ConfirmationRequired"];
+            412: components["responses"]["RecordVersionMismatch"];
             422: components["responses"]["GovernanceUnprocessable"];
         };
     };
@@ -3430,12 +9510,91 @@ export interface operations {
                  *     confirmation_required` response. Re-submit the IDENTICAL write carrying
                  *     this header to proceed. The token is bound to the exact write
                  *     (tenant/actor/contract-version/action/entity/verb/record/params) and
-                 *     expires; it is read only from this header, never the body.
+                 *     expires; it is read only from this header, never the body. An API key
+                 *     is never issued one, and one it sends counts for nothing.
                  */
                 "X-Zarel-Confirmation-Token"?: components["parameters"]["ConfirmationToken"];
+                /**
+                 * @description The record's version this write was computed from: the strong entity tag a read of the
+                 *     record, or a write's answer, published in `ETag`. Exactly one tag; `*`, a weak tag and a
+                 *     list name no one version.
+                 */
+                "If-Match"?: components["parameters"]["IfMatchRecordVersion"];
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
             };
             path: {
                 entity_name: components["parameters"]["EntityNamePath"];
+                /**
+                 * @description The record's id, in decimal: a positive integer no greater than 2147483647 (the record id
+                 *     column is `INTEGER`). Any other spelling — `0`, a sign, a leading zero, an exponent, a
+                 *     fraction — is refused `400`.
+                 */
                 id: string;
             };
             cookie?: never;
@@ -3446,10 +9605,35 @@ export interface operations {
             };
         };
         responses: {
-            200: components["responses"]["OkEnvelope"];
+            200: components["responses"]["VersionedRecordWrite"];
             400: components["responses"]["ActionRequired"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["ConfirmationRequired"];
+            412: components["responses"]["RecordVersionMismatch"];
             422: components["responses"]["GovernanceUnprocessable"];
+        };
+    };
+    listRuntimeRecordsCounters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counter of each entity that has one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["RecordCounter"][];
+                    };
+                };
+            };
         };
     };
     getRuntimeRecordsCounter: {
@@ -3494,6 +9678,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description A UUID. An id that is not one names nothing, and is answered `404` like an id that matches nothing. */
                 id: string;
             };
             cookie?: never;
@@ -3545,6 +9730,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description A UUID. An id that is not one names nothing, and is answered `404` like an id that matches nothing. */
                 id: string;
             };
             cookie?: never;
@@ -3565,11 +9751,13 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    listTransitionRequests: {
+    listApprovalRequests: {
         parameters: {
             query?: {
-                status?: components["schemas"]["TransitionRequestStatus"];
+                status?: components["schemas"]["ApprovalRequestStatus"];
                 roles?: string[];
+                /** @description The language a held write's `guards[].prompt` is rendered in: this parameter, else the actor's stored preference, else the canonical locale (`en`). An unsupported value is refused 400 by the plane, naming the supported set. */
+                locale?: string;
             };
             header?: never;
             path?: never;
@@ -3577,33 +9765,114 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The transition requests visible to the caller. */
+            /** @description The approval requests visible to the caller. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
-                        data: components["schemas"]["TransitionRequestList"];
+                        data: components["schemas"]["ApprovalRequestList"];
                     };
                 };
             };
             400: components["responses"]["BadRequest"];
         };
     };
-    createTransitionRequest: {
+    createApprovalRequest: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TransitionRequestCreateBody"];
+                "application/json": components["schemas"]["ApprovalRequestCreateBody"];
             };
         };
         responses: {
+            /** @description This request's `Idempotency-Key` had already been carried out: nothing was raised, and `data` is the request it raised, as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ApprovalRequest"];
+                        /** @enum {boolean} */
+                        deduplicated: true;
+                    };
+                };
+            };
             /** @description The created request. */
             201: {
                 headers: {
@@ -3611,13 +9880,13 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
-                        data: components["schemas"]["TransitionRequest"];
+                        data: components["schemas"]["ApprovalRequest"];
                     };
                 };
             };
             /**
-             * @description The body is malformed, it carries a server-owned key (`required_roles`, `instance_id`, `flow_instance_id` — see the body schema), or the contract declares no transition `current_state` → `requested_transition` for `entity_name`.`field_name`. A rule-passing edge that declares `requires_reason` and got no `reason` is also a 400, under its own `error.code` of `reason_required`.
-             *     Also 400 when the rule-passing edges' approver set is empty once the `owner` pseudo-role is stripped: `owner` is a per-record ownership gate, never an assignable authority someone else holds to approve on the actor's behalf. An owner-only edge is performed by its owner, not requested; a request for it could never be resolved.
+             * @description The body is malformed, it carries a server-owned key (`required_roles`, `instance_id`, `flow_instance_id` — see the body schema), or the contract declares no transition `current_state` → `requested_transition` for `entity_name`.`field_name`. A rule-passing transition that declares `requires_reason` and got no `reason` is also a 400, under its own `error.code` of `reason_required`.
+             *     Also 400 when no role holds an `approve` grant that opens the rule-passing transition: nobody could ever resolve a request for it.
              */
             400: {
                 headers: {
@@ -3628,8 +9897,8 @@ export interface operations {
                 };
             };
             /**
-             * @description The caller may not RAISE a request for this record's field (`error.code` = `transition_request_not_permitted`).
-             *     The authority required is `update` on the field, for that record: the authority to ask for a transition IS the authority to update the field. It is deliberately NOT the edge's `allowed_roles`: those are the APPROVER set, and an actor holding them would have no reason to request.
+             * @description The caller may not RAISE a request for this record's field (`error.code` = `approval_request_not_permitted`).
+             *     The authority required is `update` on the field, for that record: the authority to ask for a transition IS the authority to update the field. It is deliberately NOT the `approve` grant: the roles that decide an approval are the APPROVER set, and an actor holding that grant would have no reason to request.
              *     ONE opaque refusal whichever clause failed — no grant, an owner-scoped grant on another actor's record, a grant whose field list does not open this field, or no such record. Those are four different facts about a record the caller may not be able to read, so the response distinguishes none of them.
              *     Answered BEFORE any per-record read, so an unauthorized caller learns nothing from the 409s and 422 below, each of which discriminates on the record.
              */
@@ -3641,10 +9910,18 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Only for a request sent again under an `Idempotency-Key` that raised a request the caller may no longer read: the answer of `getApprovalRequest` to such a caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /**
-             * @description The entity/field declares no state machine at all, the record is in a state other than the `current_state` the body asserts — re-read the record and retry — or the edge's rules could not be evaluated at all.
-             *     A record whose field has never ENTERED its state machine is not a refusal: the machine is started at the contract's `initial` state, so a first transition is possible here too. When the body's state the machine started at, because "re-read and retry" is unactionable for a field whose only readable value is the one just sent.
-             *     That last cause is deliberately not separable from a missing record, and — like the 422 — is reachable only when the matching edges disagree about who may approve, which is the one shape whose answer needs the record. The rules are then evaluated under the caller's own `read` grants, the same decision `GET /runtime/records/{entity}/{id}` makes, so it is the answer when the record is gone, when the caller holds no grant on its entity or on one the rules reference, and when the grant is owner-scoped and the record is someone else's. A status telling those apart would answer an existence question about a READ this operation never authorized — its authority check establishes only that the caller may UPDATE the field. It is a 409 rather than a 500 because every one of those causes is deterministic and 500 is a retryable status for the first-party SDK.
+             * @description The entity/field declares no state machine at all, or the record is in a state other than the `current_state` the body asserts — re-read the record and retry.
+             *     A record whose field has never ENTERED its state machine is not a refusal: the machine is started at the contract's `initial` state, so a first transition is possible here too.
              */
             409: {
                 headers: {
@@ -3654,20 +9931,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /**
-             * @description The contract declares edges for `current_state` → `requested_transition` that DISAGREE about who may approve, and none of their rules pass for this record — so there is no approver set to write (`error.code` = `business_rules_failed`).
-             *     Reachable only for that shape. The request's `required_roles` is the union over the edges whose rules pass, and when every matching edge names the same approvers that union is decided by the contract alone, so no rule is evaluated, no record is read, and a request is created whichever way the rules would have gone.
-             *     The refusal names the edge and NOT the rule that failed, unlike the same code on `PATCH .../transition-requests/{id}` — that surface checks the caller's roles against the request's `required_roles` first. This one never intersects the caller against an approver set; it has an `update` authority check, which is a different question, so the failing rule's operands stay withheld.
-             */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description The contract could not be READ at all — the rule gate faulted — so the approver set for this edge is underivable, and the request is REFUSED rather than created: the server does not fall back to the body's own `required_roles`, which would fail open. A server fault, and retrying it is right; the deterministic "could not be evaluated" cases are the 409 above. */
+            /** @description The contract could not be READ at all — the transition gate faulted — so the approver set for this transition is underivable, and the request is REFUSED rather than created: the server does not fall back to the body's own `required_roles`, which would fail open. A server fault, and retrying it is right. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -3678,57 +9942,232 @@ export interface operations {
             };
         };
     };
-    getTransitionRequest: {
+    getApprovalRequest: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
             header?: never;
             path: {
+                /** @description A UUID. An id that is not one names nothing, and is answered `404` like an id that matches nothing. */
                 id: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description One transition request. */
+            /** @description One approval request. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
-                        data: components["schemas"]["TransitionRequest"];
+                        data: components["schemas"]["ApprovalRequest"];
                     };
                 };
             };
+            400: components["responses"]["UnsupportedLocaleError"];
             404: components["responses"]["NotFound"];
         };
     };
-    resolveTransitionRequest: {
+    resolveApprovalRequest: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path: {
+                /** @description A UUID. An id that is not one names nothing, and is answered `404` like an id that matches nothing. */
                 id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TransitionRequestResolveBody"];
+                "application/json": components["schemas"]["ApprovalRequestResolveBody"];
             };
         };
         responses: {
-            /** @description The resolved request. */
+            /** @description The resolved request. `deduplicated: true` when this request's `Idempotency-Key` had already been carried out, and nothing was decided. An approval that leaves the required approvers unmet answers 200 with the request still `pending`: `approvals_given` is below `approvers`, and the decision is made by the approval that reaches it. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
-                        data: components["schemas"]["TransitionRequest"];
+                        data: components["schemas"]["ApprovalRequest"];
+                        /** @enum {boolean} */
+                        deduplicated?: true;
                     };
                 };
             };
+            /** @description The body is not a decision: `status` is absent or is not `approved` / `rejected`, it carries `resolved_by` or `resolved_at`, or it carries a key this operation does not read. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller may not take this decision. `error.code` = `not_authorized` when they hold none of the request's `required_roles`. `error.code` = `self_approval_refused` when they hold one and are the principal who ORIGINATED the request: the originator may reject their own request (withdraw it), never approve it. The originator is the human whose write raised the request, carried through any flow that raised it on their behalf; a channel party bound to a user is that user. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The request is no longer pending, or the transition it approves asks the approver to confirm first (`error.code` = `confirmation_required`, with the challenge in `error.confirmation`). A request past its deadline (`expires_at`) cannot be decided: `error.code` = `approval_request_expired`, and the request is `expired` from then on. Approving a held write (`kind: write`) whose record changed since it was asked answers `error.code` = `approval_request_superseded`, and the request is `superseded` from then on: the approval would not have been for what the approver was shown. A principal who already approved a request still waiting for its quorum answers `error.code` = `already_approved`: an approval counts once per distinct decider. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The transition is no longer declared, or no longer taken through the action the request was raised through, at commit time (`error.code` = `transition_not_declared`); nothing is committed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listApprovalNotices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's unseen notices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ApprovalNoticeList"];
+                    };
+                };
+            };
+        };
+    };
+    markApprovalNoticeSeen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of the approval request the notice is about, a UUID. An id that is not one names nothing, and is answered `404` like a notice that is another person's or none. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalNoticeSeenBody"];
+            };
+        };
+        responses: {
+            /** @description The notice is seen. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ApprovalNoticeSeen"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
         };
     };
     dispatchAction: {
@@ -3740,9 +10179,77 @@ export interface operations {
                  *     confirmation_required` response. Re-submit the IDENTICAL write carrying
                  *     this header to proceed. The token is bound to the exact write
                  *     (tenant/actor/contract-version/action/entity/verb/record/params) and
-                 *     expires; it is read only from this header, never the body.
+                 *     expires; it is read only from this header, never the body. An API key
+                 *     is never issued one, and one it sends counts for nothing.
                  */
                 "X-Zarel-Confirmation-Token"?: components["parameters"]["ConfirmationToken"];
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
             };
             path: {
                 /** @description Action name from the tenant contract `actions[]` block. */
@@ -3770,10 +10277,15 @@ export interface operations {
                         } | null;
                         /** @description Telemetry tag — action name as resolved. */
                         resolved_via_action: string;
+                        /**
+                         * @description Present when this request's `Idempotency-Key` had already been carried out: nothing was written, and `data` is the record as it now stands.
+                         * @enum {boolean}
+                         */
+                        deduplicated?: true;
                     };
                 };
             };
-            /** @description Bad request (validation_error / record_id_required / invalid_action_type / action_required / reason_required) */
+            /** @description Bad request (validation_error / unique_violation / record_id_required / invalid_action_type / action_required / reason_required / idempotency_key_invalid / invalid_body). `unique_violation` is a value a `unique` field already holds, with `field` naming it. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3791,7 +10303,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Action name not found in tenant contract — `error.code='unknown_action'` */
+            /** @description Action name not found in tenant contract — `error.code='unknown_action'`; or, for an update or delete action, the record it names does not exist, or is another owner's row its `owner`-scoped grant does not reach and the caller may not read whole — `error.code='resource_not_found'` */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3835,6 +10347,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description A UUID. An id that is not one names nothing, and is answered `404` like an id that matches nothing. */
                 id: string;
             };
             cookie?: never;
@@ -3888,6 +10401,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description A UUID. An id that is not one names nothing, and is answered `404` like an id that matches nothing. */
                 id: string;
             };
             cookie?: never;
@@ -3935,6 +10449,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description A UUID. An id that is not one names nothing, and is answered `404` like an id that matches nothing. */
                 id: string;
             };
             cookie?: never;
@@ -3958,8 +10473,77 @@ export interface operations {
     resolveFlowCallback: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path: {
+                /** @description A UUID. An id that is not one names nothing, and is answered `404` like an id that matches nothing. */
                 id: string;
             };
             cookie?: never;
@@ -3970,7 +10554,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The resolved callback. */
+            /** @description The resolved callback. `deduplicated: true` when this request's `Idempotency-Key` had already settled it, and nothing was settled. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3978,12 +10562,15 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data: components["schemas"]["FlowCallback"];
+                        /** @enum {boolean} */
+                        deduplicated?: true;
                     };
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listEventSubscriptions: {
@@ -4001,7 +10588,75 @@ export interface operations {
     createEventSubscription: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -4011,7 +10666,9 @@ export interface operations {
             };
         };
         responses: {
+            200: components["responses"]["OkEnvelope"];
             201: components["responses"]["OkEnvelope"];
+            400: components["responses"]["BadRequest"];
         };
     };
     getEventSubscription: {
@@ -4032,7 +10689,75 @@ export interface operations {
     deactivateEventSubscription: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path: {
                 subscription_id: number;
             };
@@ -4046,7 +10771,75 @@ export interface operations {
     patchEventSubscription: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path: {
                 subscription_id: number;
             };
@@ -4059,6 +10852,7 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["OkEnvelope"];
+            400: components["responses"]["BadRequest"];
         };
     };
     listEventDeliveries: {
@@ -4070,7 +10864,18 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["OkEnvelope"];
+            /** @description The tenant's webhook deliveries, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["EventDelivery"][];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
         };
     };
     getEventDelivery: {
@@ -4084,7 +10889,18 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["OkEnvelope"];
+            /** @description One webhook delivery. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["EventDelivery"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -4113,7 +10929,75 @@ export interface operations {
     createConversationSession: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -4123,6 +11007,7 @@ export interface operations {
             };
         };
         responses: {
+            200: components["responses"]["OkEnvelope"];
             201: components["responses"]["OkEnvelope"];
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
@@ -4148,7 +11033,75 @@ export interface operations {
     clearConversationSession: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path: {
                 session_key: string;
             };
@@ -4170,7 +11123,18 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["OkEnvelope"];
+            /** @description The session's turns, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ConversationTurn"][];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     getConversationTurn: {
@@ -4185,7 +11149,18 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["OkEnvelope"];
+            /** @description The turn. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ConversationTurn"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -4222,6 +11197,125 @@ export interface operations {
     recomputeEntity: {
         parameters: {
             query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                entity_name: components["parameters"]["EntityNamePath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job that carries the recompute out, as it stands. */
+            202: {
+                headers: {
+                    /** @description Always `no-store` — a job moves while it runs. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WriteJobEnvelope"];
+                };
+            };
+            /** @description `idempotency_key_invalid`: the `Idempotency-Key` is not 64 lowercase hex characters. No job was created. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The caller does not hold update authority on the `entities` contract section (`error.code` = `entities_section_required`). No job was created. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `entity_not_found`: the path names no entity a contract can declare. No job was created. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getEntityRecomputeState: {
+        parameters: {
+            query?: never;
             header?: never;
             path: {
                 entity_name: components["parameters"]["EntityNamePath"];
@@ -4230,13 +11324,143 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["OkEnvelope"];
+            /** @description The entity's reconciliation, as it stands. */
+            200: {
+                headers: {
+                    /** @description Always `no-store` — a reconciliation moves while its job runs. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityRecomputeStateEnvelope"];
+                };
+            };
+            /** @description The caller does not hold update authority on the `entities` contract section (`error.code` = `entities_section_required`). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `entity_not_found`: the path names no entity a contract can declare; or `recompute_state_not_found`: nothing has been reconciled for the entity yet. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getWriteJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID. An id that is not one names nothing, and is answered `404` like an id that matches nothing. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job, as it stands. */
+            200: {
+                headers: {
+                    /** @description Always `no-store` — a job moves while it runs. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WriteJobEnvelope"];
+                };
+            };
+            /** @description `job_not_found`: no job of the caller's has that id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     verifyChannelBinding: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path: {
                 id: number;
             };
@@ -4249,6 +11473,7 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["OkEnvelope"];
+            400: components["responses"]["BadRequest"];
             /** @description Missing the system action — `error.code='verify_channel_binding_required'` */
             403: {
                 headers: {
@@ -4275,7 +11500,75 @@ export interface operations {
     createRoleAssignment: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -4285,9 +11578,39 @@ export interface operations {
             };
         };
         responses: {
+            200: components["responses"]["ReplayedRoleAssignmentWrite"];
             201: components["responses"]["OkEnvelope"];
-            /** @description Owner-marked role — `error.code='owner_role_protected'` */
+            /**
+             * @description The grant waits for the approvers of the sections the role would approve.
+             *     `deduplicated: true` when this request's `Idempotency-Key` had already
+             *     been carried out: nothing was raised, and this is the request that waits.
+             */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: {
+                            approval_request: components["schemas"]["ApprovalRequest"];
+                        };
+                        /** @enum {boolean} */
+                        deduplicated?: true;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Owner-marked role — `error.code='owner_role_protected'`; a role a capability contributes, which nobody is assigned — `error.code='system_role_protected'` */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The user already holds the role — `error.code='assignment_held'` — or a grant of it waits for its approvers on other terms — `error.code='role_assignment_pending'` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4309,7 +11632,75 @@ export interface operations {
     deleteRoleAssignment: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path: {
                 user_name: string;
                 role_name: string;
@@ -4318,9 +11709,155 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["OkEnvelope"];
+            /**
+             * @description The revoked assignment's `{ user_name, role_name }`. `deduplicated: true` when
+             *     this request's `Idempotency-Key` had already been carried out, and nothing was
+             *     written.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["RoleAssignment"];
+                        /** @enum {boolean} */
+                        deduplicated?: true;
+                    };
+                };
+            };
             /** @description Owner-marked role — `error.code='owner_role_protected'` */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateRoleAssignment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                user_name: string;
+                role_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleAssignmentUpdateBody"];
+            };
+        };
+        responses: {
+            /**
+             * @description The assignment, as it now is. `deduplicated: true` when this request's
+             *     `Idempotency-Key` had already been carried out, and nothing was written.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["RoleAssignment"];
+                        /** @enum {boolean} */
+                        deduplicated?: true;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Owner-marked role — `error.code='owner_role_protected'`; a role a capability contributes, which nobody is assigned — `error.code='system_role_protected'` */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No assignment of the role to the user that currently grants it — none, or one expired or deactivated (grant it again with `POST`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description A grant of an approver role that ends would be kept longer — `error.code='approver_grant_not_lengthened'` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4333,7 +11870,75 @@ export interface operations {
     runtimeConversationSend: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -4347,23 +11952,187 @@ export interface operations {
              * @description Cognitive-agent reply — a **flat** body (`success` + `message` +
              *     optional intent/clarification fields), NOT envelope-wrapped. The SDK
              *     returns it whole.
+             *
+             *     A message sent again under its `Idempotency-Key` (a channel adapter's
+             *     redelivery included) runs no turn, and answers
+             *     `ConversationTurnReplay` instead: the turn the first attempt kept,
+             *     as `GET /runtime/conversation/sessions/{session_key}/turns/{turn_number}`
+             *     answers it now. A request with no `Idempotency-Key` never gets that answer.
              */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        success: boolean;
-                        message: string;
-                        intent_type?: string;
-                        intent_id?: string;
-                        data?: unknown;
-                        clarification_needed?: boolean;
-                        options?: string[];
-                        suggestions?: string[];
-                        error?: string;
-                    };
+                    "application/json": components["schemas"]["ConversationTurnResponse"] | components["schemas"]["ConversationTurnReplay"];
+                };
+            };
+            /**
+             * @description The turn kept the person's turn, and its answer is `pending`: read
+             *     it under `turn_number` until it is no longer `pending`.
+             */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationTurnAccepted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /**
+             * @description `subject_erased`: the turn is refused because a person the conversation
+             *     holds, or the person speaking, has been erased. The session is not resumed.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            412: components["responses"]["PreconditionFailed"];
+            429: components["responses"]["TooManyRequests"];
+            /**
+             * @description `INTENT_NOT_COMPILED`: the turn's compilation threw and no intent
+             *     came of it. Nothing was acted on; the message may be
+             *     sent again. Answered only for a turn that kept nothing: after the
+             *     `202` the same code is the settled answer's `failure_code`.
+             */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description `NO_LLM_SERVICE_ANSWERED`: no service of the turn answered, and the
+             *     turn has no result to show. Nothing was acted on; the message may
+             *     be sent again. Answered only for a turn that kept nothing: after
+             *     the `202` the same code is the settled answer's `failure_code`.
+             */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    runtimeConversationConfirm: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The `pending_confirmation.id` the previous turn answered with. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmationDecisionBody"];
+            };
+        };
+        responses: {
+            /**
+             * @description The decided turn, in the same flat shape `send` answers with. A
+             *     re-challenge carries a new `pending_confirmation`. A decision sent
+             *     again under its `Idempotency-Key` answers `ConversationTurnReplay`.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationTurnResponse"] | components["schemas"]["ConversationTurnReplay"];
+                };
+            };
+            /**
+             * @description The turn kept the person's turn, and its answer is `pending`: read
+             *     it under `turn_number` until it is no longer `pending`.
+             */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationTurnAccepted"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -4371,6 +12140,126 @@ export interface operations {
             404: components["responses"]["NotFound"];
             412: components["responses"]["PreconditionFailed"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listRuntimeConfirmations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The challenges, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectChallengeList"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    decideRuntimeConfirmation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The `id` a list of pending confirmations gave. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectChallengeDecisionBody"];
+            };
+        };
+        responses: {
+            /** @description What became of the decision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectChallengeDecision"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     runtimeChannelsMint: {
@@ -4395,6 +12284,7 @@ export interface operations {
                     "application/json": components["schemas"]["ChannelPartyToken"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             /**
              * @description `MINT_CLAIM_REJECTED` — the body carried a role/privilege claim, or
              *     any key other than `party_ref`. Refused before the mint.
@@ -4405,6 +12295,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    runtimeChannelsClaimable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The claimable directives of the credential's channel. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        directives: components["schemas"]["ChannelClaimableDirective"][];
+                    };
                 };
             };
         };
@@ -4441,9 +12353,50 @@ export interface operations {
             };
         };
     };
-    runtimeChannelsFetch: {
+    runtimeChannelsDirective: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                /** @description Egress directive id */
+                id: components["parameters"]["ChannelDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The directive's metadata. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelClaimableDirective"];
+                };
+            };
+            /** @description The directive belongs to another channel — refused, never readable. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    runtimeChannelsFetch: {
+        parameters: {
+            query?: {
+                /**
+                 * @description What the person's transport said of their language, which the adapter reports when it has it (the kind its descriptor
+                 *     declares). It is the second link of the locale chain a template's body is rendered by; sent with `locale_hint`, or neither.
+                 */
+                locale_hint_kind?: "country" | "language";
+                /** @description The hint's value (a country code or a language tag), never a phone number or any address. */
+                locale_hint?: string;
+            };
             header?: never;
             path: {
                 /** @description Egress directive id */
@@ -4475,10 +12428,134 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            /** @description A live lease — a claim is mid-delivery. The caller must not deliver. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /**
-             * @description A live FOREIGN lease — another holder is mid-delivery. The caller
-             *     must not deliver.
+             * @description The turn's session had its key destroyed by a subject's erasure: there
+             *     is no text left to send, and the caller must not retry the delivery.
              */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    runtimeChannelsSending: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Egress directive id */
+                id: components["parameters"]["ChannelDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelSendingRequest"];
+            };
+        };
+        responses: {
+            /** @description The directive is `sending` under the caller's lease — a bare body. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelSendingAck"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description The directive belongs to another channel — refused. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The directive is not held under this lease — it must not send. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4492,7 +12569,75 @@ export interface operations {
     runtimeChannelsReport: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path: {
                 /** @description Egress directive id */
                 id: components["parameters"]["ChannelDirectiveIdPath"];
@@ -4529,8 +12674,8 @@ export interface operations {
             };
             404: components["responses"]["NotFound"];
             /**
-             * @description The lease was lost (claimed by another holder) — the adapter must
-             *     abort rather than assume the send succeeded.
+             * @description The lease was lost, or a later claim holds the directive — the
+             *     adapter must abort rather than assume the send succeeded.
              */
             409: {
                 headers: {
@@ -4539,6 +12684,835 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
+            };
+        };
+    };
+    runtimeChannelsProviderStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Egress directive id */
+                id: components["parameters"]["ChannelDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelProviderStatus"];
+            };
+        };
+        responses: {
+            /** @description The directive's status after the provider's — a bare body. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelSendResultAck"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description The directive belongs to another channel — refused. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    runtimeChannelsTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The channel's live templates, in key order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        templates: components["schemas"]["ChannelTemplateState"][];
+                    };
+                };
+            };
+        };
+    };
+    runtimeChannelsTemplateApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelTemplateApprovalReport"];
+            };
+        };
+        responses: {
+            /** @description The approval as stored — a bare body. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status: components["schemas"]["ChannelTemplateApproval"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    runtimePaymentDirectivesClaimable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The claimable directives of the credential's service. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: {
+                            directives: components["schemas"]["PaymentClaimableDirective"][];
+                        };
+                    };
+                };
+            };
+        };
+    };
+    runtimePaymentDirectivesStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description text/event-stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description `STREAM_UNAVAILABLE` — the directive stream is not configured on this instance. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    runtimePaymentDirectivesClaim: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Payment directive id */
+                id: components["parameters"]["PaymentDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The directive, claimed under the lease `lease_token` names. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["PaymentDirectiveClaim"];
+                        /** @enum {boolean} */
+                        deduplicated?: true;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /** @description `not_claimable` or `lease_lost`: the caller holds no lease of it and must not call the provider. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    runtimePaymentDirectivesHeartbeat: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Payment directive id */
+                id: components["parameters"]["PaymentDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentDirectiveLeaseBody"];
+            };
+        };
+        responses: {
+            200: components["responses"]["PaymentDirectiveStepOk"];
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["PaymentDirectiveLeaseLost"];
+        };
+    };
+    runtimePaymentDirectivesSending: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Payment directive id */
+                id: components["parameters"]["PaymentDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentDirectiveLeaseBody"];
+            };
+        };
+        responses: {
+            200: components["responses"]["PaymentDirectiveStepOk"];
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["PaymentDirectiveLeaseLost"];
+        };
+    };
+    runtimePaymentDirectivesReport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Payment directive id */
+                id: components["parameters"]["PaymentDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentDirectiveReportBody"];
+            };
+        };
+        responses: {
+            200: components["responses"]["PaymentDirectiveStepOk"];
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["PaymentDirectiveLeaseLost"];
+            503: components["responses"]["PaymentRefusalRetry"];
+        };
+    };
+    runtimePaymentDirectivesProviderStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Payment directive id */
+                id: components["parameters"]["PaymentDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentDirectiveProviderStatusBody"];
+            };
+        };
+        responses: {
+            200: components["responses"]["PaymentDirectiveStepOk"];
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["PaymentRefusalRetry"];
+        };
+    };
+    runtimePaymentDirectivesHeld: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Payment directive id */
+                id: components["parameters"]["PaymentDirectiveIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentDirectiveLeaseBody"];
+            };
+        };
+        responses: {
+            /** @description The directive is being sent under the lease, and the provider its service declares. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["PaymentDirectiveHeld"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["PaymentDirectiveLeaseLost"];
+        };
+    };
+    runtimePaymentServiceGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The credential's service and its provider. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["PaymentServiceOfCredential"];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    runtimePaymentEventsApply: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NormalizedPaymentEvent"];
+            };
+        };
+        responses: {
+            /** @description What was recorded for the event, and whether it is an earlier delivery's answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["PaymentEventAdmission"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description `payment_event_not_opened`: no kind of payment the ledger declares is settled by the event's type. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `payment_event_retry`: nothing of the event was kept; deliver it again after `Retry-After`. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before delivering the event again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    runtimeChannelDirectivesList: {
+        parameters: {
+            query?: {
+                /** @description Only directives in this status. */
+                status?: components["schemas"]["ChannelDirectiveStatus"];
+                /** @description How many to return (default 50). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The directives, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ChannelDirectiveList"];
+                    };
+                };
+            };
+            /** @description invalid_query — an unknown `status`, or a `limit` outside 1–200 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description directives_not_found — the caller does not hold `view_channel_directives` (opaque) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    runtimePaymentIssuesList: {
+        parameters: {
+            query?: {
+                /** @description How many of each source to return (default 50). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The issues, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["PaymentIssueList"];
+                    };
+                };
+            };
+            /** @description invalid_query — a `limit` outside 1–200 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description payment_issues_not_found — the caller does not hold `view_payment_issues` (opaque) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    runtimePaymentOutcomeRetry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The payment transaction's record id. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The outcome was applied, or was refused again with its cause. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["PaymentOutcomeRetry"];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description `payment_outcome_retry_unavailable`: nothing was kept; ask again after `Retry-After`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4659,6 +13633,44 @@ export interface operations {
                 };
             };
             /**
+             * @description The body is not JSON, or its root is not an object or array: a JSON-RPC
+             *     `-32700 Parse error` with `id: null`. Answered by the transport's body parser,
+             *     before the bearer check.
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /**
+             * @description No token, or one the MCP server does not accept: malformed, expired, for
+             *     another audience (a REST token included), another tenant, or a tenant that
+             *     is suspended or deleted. The challenge names the resource's metadata, from
+             *     which an MCP client learns where to authorize.
+             */
+            401: {
+                headers: {
+                    /**
+                     * @description `Bearer error="invalid_token", error_description="…", resource_metadata="https://{tenant}.zarel.ai/.well-known/oauth-protected-resource/v1/runtime/mcp"`
+                     *     (RFC 6750 §3, RFC 9728 §5.1).
+                     */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The OAuth error code, `invalid_token`. */
+                        error: string;
+                        error_description?: string;
+                    };
+                };
+            };
+            /**
              * @description Method not allowed. GET on the stateless transport returns 405
              *     (no server-initiated SSE); DELETE is a 200 no-op.
              */
@@ -4667,6 +13679,20 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /**
+             * @description The body is past the transport parser's limit: a JSON-RPC `-32600 Invalid
+             *     Request` with `id: null`. Answered before the bearer check.
+             */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
             };
         };
     };
@@ -4685,7 +13711,75 @@ export interface operations {
     runtimeToolsCall: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -4696,6 +13790,74 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["OkEnvelope"];
+            /** @description A role grant a writing tool made, as `POST /runtime/roles/assignments` answers it. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"];
+                };
+            };
+            /** @description A grant waiting for its approvers, or the job a `recompute_entity` call owes, as its REST twin answers. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getAnonymousSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The anonymous party token. */
+            200: {
+                headers: {
+                    /**
+                     * @description `__Host-zarel_browser_session=<uuid>; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=15552000`,
+                     *     only when the request carried no well-formed session id.
+                     */
+                    "Set-Cookie"?: string;
+                    /** @description Always `no-store` — the body carries a bearer token. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnonymousSessionResponse"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The custody hop failed (`CUSTODY_UNREACHABLE`). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The tenant's transition-custody secrets are not ready (`ANONYMOUS_SESSION_UNAVAILABLE`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getHealth: {
@@ -4707,100 +13869,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["OkEnvelope"];
-        };
-    };
-    getMetrics: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["OkEnvelope"];
-        };
-    };
-    listApiKeys: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Bare array of masked API-key metadata. */
+            /** @description The runtime plane is serving. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        id: string;
-                        name: string;
-                        key_prefix: string;
-                        scopes?: string[];
-                        created_at?: string;
-                    }[];
-                };
-            };
-        };
-    };
-    createApiKey: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    name: string;
-                    scopes?: string[];
-                };
-            };
-        };
-        responses: {
-            /** @description Created API key (bare body — includes one-time plaintext `key`). */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        id: string;
-                        name: string;
-                        key: string;
-                        scopes?: string[];
-                        created_at?: string;
-                    };
-                };
-            };
-        };
-    };
-    deleteApiKey: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                key_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Flat revoke ack. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        success: boolean;
-                    };
+                    "application/json": components["schemas"]["Health"];
                 };
             };
         };
@@ -4808,7 +13883,75 @@ export interface operations {
     runtimeStateMachineReplay: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -4819,6 +13962,7 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["OkEnvelope"];
+            400: components["responses"]["BadRequest"];
         };
     };
     streamEvents: {
@@ -4869,7 +14013,7 @@ export interface operations {
                 user?: string;
                 from?: string;
                 to?: string;
-                outcome?: "executed" | "refused" | "awaiting_human_decision" | "failed";
+                outcome?: "executed" | "refused" | "awaiting_human_decision" | "failed" | "unknown";
                 limit?: number;
                 cursor?: string;
             };
@@ -4892,7 +14036,75 @@ export interface operations {
     replayTrace: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path: {
                 trace_id: string;
             };
@@ -4905,6 +14117,7 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["OkEnvelope"];
+            400: components["responses"]["BadRequest"];
             /** @description trace_not_found / legacy_trace_not_available */
             404: {
                 headers: {
@@ -4974,8 +14187,30 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The event log whose hash-chain to export. */
-                log: "state_machine" | "flows";
+                /**
+                 * @description The event log whose hash-chain to export. `confirmations` is the chain of
+                 *     decisions on contract-required confirmations: who confirmed or declined
+                 *     which challenge, before the decided write ran. `approval_requests` is the
+                 *     chain of pending approvals: who raised each request and who approved or
+                 *     rejected it, in which role. `channels` is the chain of channel boundary
+                 *     crossings: each ingress and egress, as metadata (hash references, a party
+                 *     pseudonym, never a message body). `budgets` is the chain of turns a `hard`
+                 *     conversation ceiling or a plan's ceiling refused, on either plane: who was
+                 *     refused, by which role's cap, on which window, and what the window held; a
+                 *     plan's ceiling adds what the contract declared, the ceiling and what applied,
+                 *     and also records a bound it lowered that refuses nothing. `decisions` is the
+                 *     chain of what each decision point decided about a proposed action, and what
+                 *     then happened to it: a verdict, at most one outcome that references it, and
+                 *     what was later established about an outcome that was `unknown`, or about
+                 *     an external tool call allowed with no outcome.
+                 *     `publications` is the chain of the contract's publications: each one
+                 *     proposed, approved, rejected, withdrawn or gone stale, and each one that
+                 *     went live, with the approvals it went live on. `payments` is the chain of
+                 *     what the runtime asked of a payment provider: each directive an payments transition's
+                 *     payment block wrote, and each settlement of it, by the payments transition, by
+                 *     the sweep (`unknown`) or by the provider, as ids, states and digests.
+                 */
+                log: "state_machine" | "flows" | "channels" | "confirmations" | "approval_requests" | "budgets" | "decisions" | "publications" | "payments";
             };
             cookie?: never;
         };
@@ -5006,6 +14241,376 @@ export interface operations {
             };
             /** @description payload_too_large — selected range exceeds the per-bundle event cap; narrow via `from`/`to` */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getAuditCoverage: {
+        parameters: {
+            query: {
+                /** @description Start of the window, inclusive (an ISO 8601 instant). */
+                from: string;
+                /** @description End of the window, exclusive (an ISO 8601 instant); at most 31 days after `from`. */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The coverage of every mirrored table in the window, and the totals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["AuditCoverage"];
+                    };
+                };
+            };
+            /** @description invalid_range — `from`/`to` missing or unparseable, `from` not before `to`, or a window over 31 days */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description coverage_not_found — the caller does not hold `read_coverage` (opaque) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    issueCredentialCode: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The `name` of the person's `users` record (the identity the code sets a password for). */
+                user_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The code, once, with its purpose and expiry. */
+            201: {
+                headers: {
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["IssuedCredentialCode"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /**
+             * @description `issue_credential_codes_required` — the caller does not hold the action;
+             *     `cannot_issue_for_self` — the record is the caller's own;
+             *     `issuer_issues_no_credential` — the caller is the platform's birth principal,
+             *     which sets a tenant up and issues no credential in it.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description `cannot_issue_for_person` — no live `users` record has that `name` (or more than one has),
+             *     or it is the tenant owner's, or its person holds a role the caller does not. One answer
+             *     for all of them.
+             */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description `idempotent_write_answer_not_repeatable` — a code was issued under this `Idempotency-Key`,
+             *     and it cannot be answered again; nothing was issued or voided now.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    eraseSubject: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /**
+                 * @description The entity the contract declares `data_subject`, or `users` when the contract binds
+                 *     its people to no subject: each person is then a subject of their own.
+                 */
+                entity: string;
+                /** @description The subject's record id. A soft-deleted record can be erased too. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The subject's key is destroyed. */
+            200: {
+                headers: {
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["SubjectErased"];
+                        /** @enum {boolean} */
+                        deduplicated?: true;
+                    };
+                };
+            };
+            /** @description `erase_subject_required` — the caller does not hold the action. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description `subject_not_found` — no such record, or its entity is not the declared subject
+             *     entity. One answer for both.
+             */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /**
+             * @description `tenant_owner` — the subject is the tenant's owner's: their own `users` record, or
+             *     the subject that record is bound to. No key was destroyed.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `erasure_unavailable` — the erasure could not start, and no key was destroyed. Try again. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listAuditCheckpoints: {
+        parameters: {
+            query?: {
+                /** @description Inclusive lower `seq` bound (non-negative integer). */
+                from?: number;
+                /** @description Inclusive upper `seq` bound (non-negative integer; must be >= `from`). */
+                to?: number;
+                /** @description Checkpoints per page, 1 to 500 (default 100). */
+                limit?: number;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The hash-chain whose signed checkpoints to read. */
+                log: "state_machine" | "flows" | "channels" | "confirmations" | "approval_requests" | "budgets" | "decisions" | "publications" | "payments";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the chain's signed checkpoints and their anchors. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["PublishedCheckpoints"];
+                    };
+                };
+            };
+            /** @description invalid_range — `from`/`to`/`limit` out of range, `from > to`, or a cursor this route did not issue */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description unknown_log (unsupported `{log}`) / checkpoints_not_found (the caller does not hold `read_checkpoints`; opaque) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5062,6 +14667,30 @@ export interface operations {
             };
         };
     };
+    getMcpClientMetadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `namespace` of a declared `authorization_code` server with `registration: metadata_document`. */
+                namespace: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The client metadata document. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpClientMetadataDocument"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
     getTrustKeysManifest: {
         parameters: {
             query?: never;
@@ -5074,10 +14703,109 @@ export interface operations {
             200: components["responses"]["OkEnvelope"];
         };
     };
-    runtimeImportsSnapshot: {
+    runtimeExportsSnapshot: {
         parameters: {
             query?: never;
             header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tenant's snapshot, in the import's own format. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotImportBody"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The snapshot is larger than a snapshot import accepts (`error.code` = `snapshot_too_large`); the message names the bound. Nothing is answered truncated. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    runtimeImportsSnapshot: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -5087,13 +14815,110 @@ export interface operations {
             };
         };
         responses: {
-            200: components["responses"]["OkEnvelope"];
+            /** @description The job that carries the import out, as it stands. */
+            202: {
+                headers: {
+                    /** @description Always `no-store` — a job moves while it runs. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WriteJobEnvelope"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description The caller does not hold the `import_tenant_data` system action (`error.code` = `import_tenant_data_required`), or is the platform's birth principal and the import is not a `restore` of the one data document its token attests (`error.code` = `birth_data_not_attested`). Nothing was read or written. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The import's verdict no longer held once its job could be created (`error.code` = `world_changed`): what it was judged against changed in between — by another write, or a publication that moved the contract's version. Nothing was written; proposing it again is judged anew against what holds now. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     bulkImportRuntimeRecords: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path: {
                 entity_name: components["parameters"]["EntityNamePath"];
             };
@@ -5105,7 +14930,19 @@ export interface operations {
             };
         };
         responses: {
-            200: components["responses"]["OkEnvelope"];
+            /** @description The job that carries the import out, as it stands. */
+            202: {
+                headers: {
+                    /** @description Always `no-store` — a job moves while it runs. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WriteJobEnvelope"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
         };
     };
     listReceipts: {

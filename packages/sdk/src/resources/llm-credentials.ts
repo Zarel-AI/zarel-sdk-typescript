@@ -26,7 +26,29 @@ export interface LlmCredentialMetadata {
     updated_at: string;
 }
 
-export type LlmCredentialsListResponse = LlmCredentialMetadata[];
+/**
+ * One entry of the list: a LIVE declared service with its credential or none, or a stored
+ * credential whose declaration is gone (`provider: null` — it can only be removed). The credential
+ * fields are all `null` together when the service has no credential.
+ */
+export interface LlmCredentialListEntry {
+    service_name: string;
+    /** The declared provider, or `null` for a credential no declaration names. */
+    provider: string | null;
+    /**
+     * The code `put` would be refused with before its body is read, or `null` when it would not:
+     * `PROVIDER_NOT_ALLOWED` (outside the grant's provider bounds), `PROVIDER_NOT_SUPPORTED` (a
+     * provider this deployment no longer registers) or `UNKNOWN_LLM_SERVICE` (no declaration).
+     */
+    set_refusal: 'PROVIDER_NOT_ALLOWED' | 'PROVIDER_NOT_SUPPORTED' | 'UNKNOWN_LLM_SERVICE' | null;
+    credential_masked: string | null;
+    created_by: string | null;
+    updated_by: string | null;
+    created_at: string | null;
+    updated_at: string | null;
+}
+
+export type LlmCredentialsListResponse = LlmCredentialListEntry[];
 
 export type LlmCredentialResponse = LlmCredentialMetadata;
 
@@ -57,7 +79,10 @@ export type LlmCredentialPutInput = LlmApiKeyCredentialInput | LlmAwsCredentialI
 export class LlmCredentialsResource {
     constructor(private readonly client: FetchClient) {}
 
-    /** List metadata for credentials (requires tenant-wide `manage_credentials`). */
+    /**
+     * Every declared service with its masked credential or none, then each credential no declaration
+     * names (requires tenant-wide `manage_credentials`; an empty list without it).
+     */
     async list(options?: LocaleOptions): Promise<LlmCredentialsListResponse> {
         return await this.client.get<LlmCredentialsListResponse>('/runtime/llm/credentials', localeQuery(options), { operationId: 'listLlmCredentials' });
     }
@@ -71,8 +96,8 @@ export class LlmCredentialsResource {
         );
     }
 
-    /** Set / replace the credential. Idempotent UPSERT. */
-    async put(serviceName: string, input: LlmCredentialPutInput): Promise<LlmCredentialResponse> {
+    /** Set / replace the credential. Idempotent UPSERT. `null` when a retry of this request under its `Idempotency-Key` finds the credential the first attempt set already removed. */
+    async put(serviceName: string, input: LlmCredentialPutInput): Promise<LlmCredentialResponse | null> {
         // SPREAD, not a hand-built literal — the same shape the embedding twin uses. Naming the
         // keys here would silently drop every arm but one, and the server schema refuses a key it
         // does not declare with a 400, so forwarding exactly what the caller passed is the only
@@ -88,7 +113,7 @@ export class LlmCredentialsResource {
             delete body.baseUrl;
             if (input.baseUrl !== undefined) body.baseURL = input.baseUrl;
         }
-        return await this.client.put<LlmCredentialResponse>(
+        return await this.client.put<LlmCredentialResponse | null>(
             `/runtime/llm/credentials/${encodeURIComponent(serviceName)}`,
             body,
             { operationId: 'setLlmCredential' },

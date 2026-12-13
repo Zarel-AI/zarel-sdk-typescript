@@ -8,7 +8,7 @@
  * token bound to the whole set. The caller shows the human every prompt and
  * re-submits the IDENTICAL request with the token in `X-Zarel-Confirmation-Token`.
  *
- * Hand-authored rather than imported from `@zarel-ai/contract/core` — the SDK
+ * Hand-authored rather than imported from `@zarel-ai/contract-model/core` — the SDK
  * ships no runtime dependency on the platform packages, and its wire types are
  * the OpenAPI projection. A compile-time test pins these against
  * `generated/runtime.ts`, so a spec change that renames or adds a field fails
@@ -19,7 +19,7 @@
 export interface ConfirmationGuard {
     /**
      * The guard's own name: an entity check's `name`, or `<field>__<from>__<to>`
-     * for a state-machine edge. Never a governed action name.
+     * for a state-machine transition. Never a governed action name.
      */
     readonly name: string;
     /** Human-readable prompt for THIS guard, resolved server-side. */
@@ -41,6 +41,23 @@ export interface ConfirmationChallenge {
     /** The opaque `zct1.…` consent token to echo on the confirming retry. */
     readonly token: string;
     /** ISO-8601 expiry — the caller cannot derive it from the opaque token. */
+    readonly expires_at: string;
+}
+
+/**
+ * A write held for a person's decision, attached to a `409 pending_person_decision`.
+ *
+ * The answer to an API key: a key cannot consent to its own write, so it is given no token, and a
+ * token it sends counts for nothing. A person decides the write on `POST /runtime/confirmations/{id}`;
+ * nothing the key does can complete it, and it reads the outcome off the record.
+ */
+export interface PendingPersonDecision {
+    /** The challenge a person decides. */
+    readonly id: string;
+    readonly prompt: string;
+    /** Every guard that fired on this write. Never empty. */
+    readonly guards: readonly ConfirmationGuard[];
+    /** ISO-8601: past it, the write can no longer be carried out. */
     readonly expires_at: string;
 }
 

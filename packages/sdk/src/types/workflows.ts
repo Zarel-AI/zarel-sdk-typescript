@@ -5,19 +5,12 @@
 // Request/response shapes of the state-machine replay operation
 // (`POST /runtime/state-machine/replay`). Related types live elsewhere:
 //   - state-machine event types  → ./state-machine.ts
-//   - transition-request types   → ./state-machine.ts
+//   - approval-request types   → ./state-machine.ts
 //   - flow instance types        → ./flows.ts
-
-export interface WorkflowTransitionRule {
-    condition: string;
-    description: string;
-}
 
 export interface WorkflowTransitionConfig {
     from: string;
     to: string;
-    allowed_roles?: string[];
-    rules?: WorkflowTransitionRule[];
 }
 
 export interface WorkflowStateMachineConfig {

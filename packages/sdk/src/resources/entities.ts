@@ -136,24 +136,24 @@ export class EntitiesResource {
         return await this.client.get<FieldTransitionPayload[]>(`/contract/entities/${entityName}/fields/${fieldName}/transitions`, localeQuery(options), { operationId: 'listFieldTransitions' });
     }
 
-    async getFieldTransition(entityName: string, fieldName: string, from: string, to: string, options?: LocaleOptions): Promise<FieldTransitionPayload> {
-        return await this.client.get<FieldTransitionPayload>(`/contract/entities/${entityName}/fields/${fieldName}/transitions/${from}/${to}`, localeQuery(options), { operationId: 'getFieldTransition' });
+    async getFieldTransition(entityName: string, fieldName: string, name: string, options?: LocaleOptions): Promise<FieldTransitionPayload> {
+        return await this.client.get<FieldTransitionPayload>(`/contract/entities/${entityName}/fields/${fieldName}/transitions/${encodeURIComponent(name)}`, localeQuery(options), { operationId: 'getFieldTransition' });
     }
 
     async createFieldTransition(entityName: string, fieldName: string, input: FieldTransitionCreatePayload): Promise<FieldTransitionPayload> {
         return await this.client.post<FieldTransitionPayload>(`/contract/entities/${entityName}/fields/${fieldName}/transitions`, input, { operationId: 'createFieldTransition' });
     }
 
-    async replaceFieldTransition(entityName: string, fieldName: string, from: string, to: string, input: FieldTransitionWritePayload): Promise<FieldTransitionPayload> {
-        return await this.client.put<FieldTransitionPayload>(`/contract/entities/${entityName}/fields/${fieldName}/transitions/${from}/${to}`, input, { operationId: 'replaceFieldTransition' });
+    async replaceFieldTransition(entityName: string, fieldName: string, name: string, input: FieldTransitionWritePayload): Promise<FieldTransitionPayload> {
+        return await this.client.put<FieldTransitionPayload>(`/contract/entities/${entityName}/fields/${fieldName}/transitions/${encodeURIComponent(name)}`, input, { operationId: 'replaceFieldTransition' });
     }
 
-    async patchFieldTransition(entityName: string, fieldName: string, from: string, to: string, patch: FieldTransitionPatchPayload): Promise<FieldTransitionPayload> {
-        return await this.client.patch<FieldTransitionPayload>(`/contract/entities/${entityName}/fields/${fieldName}/transitions/${from}/${to}`, patch, { operationId: 'patchFieldTransition' });
+    async patchFieldTransition(entityName: string, fieldName: string, name: string, patch: FieldTransitionPatchPayload): Promise<FieldTransitionPayload> {
+        return await this.client.patch<FieldTransitionPayload>(`/contract/entities/${entityName}/fields/${fieldName}/transitions/${encodeURIComponent(name)}`, patch, { operationId: 'patchFieldTransition' });
     }
 
     /** `ContractDeletedAck`, not `void`: this route answers `{success, data: {message}}`. */
-    async deleteFieldTransition(entityName: string, fieldName: string, from: string, to: string): Promise<ContractDeletedAck> {
-        return await this.client.del<ContractDeletedAck>(`/contract/entities/${entityName}/fields/${fieldName}/transitions/${from}/${to}`, { operationId: 'deleteFieldTransition' });
+    async deleteFieldTransition(entityName: string, fieldName: string, name: string): Promise<ContractDeletedAck> {
+        return await this.client.del<ContractDeletedAck>(`/contract/entities/${entityName}/fields/${fieldName}/transitions/${encodeURIComponent(name)}`, { operationId: 'deleteFieldTransition' });
     }
 }

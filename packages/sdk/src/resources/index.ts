@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
-export { ConversationResource } from './conversation';
+export { ConversationResource, type ConversationAsked, type ConversationSettled, type ConversationSettledAnswer, type SettleOptions } from './conversation';
 export { ToolsResource } from './tools';
 export { RecordsResource } from './records';
 export { StateMachineResource } from './state-machine';
+export { ApprovalRequestsResource } from './approval-requests';
+export { ApprovalNoticesResource } from './approval-notices';
 export { EntitiesResource } from './entities';
 export { SpecResource } from './contracts';
+export type { PromotionOptions } from './contracts';
 export { RoleAssignmentsResource } from './role-assignments';
+export { SubjectsResource } from './subjects';
+export { UsersResource } from './users';
 export { EventsResource } from './events';
 export { ImportsResource } from './imports';
 export { FlowsResource } from './flows';
@@ -18,6 +23,7 @@ export type { LlmService, LlmServicesListResponse, LlmServiceResponse, LlmServic
 export { LlmCredentialsResource } from './llm-credentials';
 export type {
     LlmCredentialMetadata,
+    LlmCredentialListEntry,
     LlmCredentialsListResponse,
     LlmCredentialResponse,
     // BOTH ARMS, mirroring the embedding block below. The union alone leaves a caller unable
@@ -35,9 +41,27 @@ export type {
     EmbeddingApiKeyCredentialInput,
     EmbeddingAwsCredentialInput,
 } from './embedding-credentials';
+export { ChannelCredentialsResource } from './channel-credentials';
+export type { ChannelCredentialMetadata, ChannelCredentialPutInput } from './channel-credentials';
+export { McpCredentialsResource } from './mcp-credentials';
+export { McpConnectionsResource } from './mcp-connections';
+export type { McpConnection, McpConnectionStart, McpConnectionCallbackInput } from './mcp-connections';
+export { IdentityUpstreamCredentialsResource } from './identity-upstream-credentials';
+export type {
+    IdentityUpstreamCredentialMetadata,
+    IdentityUpstreamCredentialsListResponse,
+    IdentityUpstreamCredentialResponse,
+    IdentityUpstreamCredentialPutInput,
+} from './identity-upstream-credentials';
+export type {
+    McpCredentialMetadata,
+    McpCredentialsListResponse,
+    McpCredentialResponse,
+    McpCredentialPutInput,
+} from './mcp-credentials';
 export { ConversationSessionsResource } from './conversation-sessions';
 export type { ConversationSessionCreateInput, ConversationSessionResponse, ConversationSessionEnvelope, ConversationScope } from './conversation-sessions';
 export { AuthorizationResource } from './authorization';
 export { authorizationOperationSuffix } from './authorization-operation-ids';
-export type { AuthorizationGrant, AuthorizationGrantCreate, AuthorizationQualifiers, AuthorizationStatement, RoleAuthorization } from './authorization';
+export type { AuthorizationGrant, AuthorizationGrantCreate, AuthorizationQualifiers, AuthorizationStatement, RoleAuthorization, AuthorizationOfRoles } from './authorization';
 export { grantQualifiers } from './authorization';

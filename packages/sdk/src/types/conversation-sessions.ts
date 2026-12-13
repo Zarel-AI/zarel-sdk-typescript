@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
+import type { ConversationPendingConfirmationPayload, ConversationTurnAnswerPayload, ConversationTurnPayload } from '../generated';
 // ═══════════════════════════════════════════════════════════════════════════
 // Conversation session history types — derived from the runtime API's OpenAPI document
 // ═══════════════════════════════════════════════════════════════════════════
@@ -17,15 +18,15 @@ export interface ConversationSessionSummary {
     last_activity: string;
 }
 
-export interface ConversationTurnRecord {
-    turn_number: number;
-    role: 'user' | 'assistant' | 'system';
-    content: string;
-    intent_id?: string;
-    intent_type?: string;
-    metadata?: Record<string, unknown>;
-    created_at: string;
-}
+/**
+ * A stored turn as the turns reads and a session's transcript answer it, DERIVED from the published
+ * `ConversationTurn`. `state` says how it settled: a `failed` assistant turn is a turn refused before it
+ * acted, and carries the refusal's code as `failure_code`; an `answered` one carries its `answer`.
+ */
+export type ConversationTurnRecord = ConversationTurnPayload;
+
+/** An answered turn's answer, whole, as it was stored when the turn settled: what its synchronous answer said. */
+export type ConversationTurnAnswer = ConversationTurnAnswerPayload;
 
 export interface ConversationActionRecord {
     id: string;
@@ -53,6 +54,11 @@ export interface ConversationSessionDetail {
     };
     turns: ConversationTurnRecord[];
     actions: ConversationActionRecord[];
+    /**
+     * The challenge the session holds pending, the same control the turn that raised it answered:
+     * a client reconciling the session offers Confirm / Cancel from here. Absent when none is pending.
+     */
+    pending_confirmation?: ConversationPendingConfirmationPayload;
 }
 
 export interface ConversationSessionListParams {

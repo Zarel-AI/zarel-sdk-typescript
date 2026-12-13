@@ -29,14 +29,14 @@ describe('token-provider — string | function resolution', () => {
 
     it('resolves a sync function provider', async () => {
         const fetchFn = makeMockFetch();
-        const z = new Zarel({ runtimeToken: () => 'fn-rt', runtimeBaseUrl: 'https://acme.example.com/v1', maxRetries: 0, fetch: fetchFn });
+        const z = new Zarel({ runtimeToken: (): string => 'fn-rt', runtimeBaseUrl: 'https://acme.example.com/v1', maxRetries: 0, fetch: fetchFn });
         await z.runtime.tools.list();
         expect(authOf(fetchFn)).toBe('Bearer fn-rt');
     });
 
     it('resolves an async function provider', async () => {
         const fetchFn = makeMockFetch();
-        const z = new Zarel({ contractToken: async () => 'async-ct', contractBaseUrl: 'https://acme.admin.example.com/v1', maxRetries: 0, fetch: fetchFn });
+        const z = new Zarel({ contractToken: async (): Promise<string> => 'async-ct', contractBaseUrl: 'https://acme.admin.example.com/v1', maxRetries: 0, fetch: fetchFn });
         await z.contract.entities.list();
         expect(authOf(fetchFn)).toBe('Bearer async-ct');
     });

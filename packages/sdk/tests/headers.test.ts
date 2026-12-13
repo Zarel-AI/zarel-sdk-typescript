@@ -26,7 +26,7 @@ function headersOf(fetchFn: MockFetch): Record<string, string> {
 describe('built-in identity headers', () => {
     it('sends User-Agent on every request', async () => {
         const fetchFn = mockFetch();
-        const client = new FetchClient({ baseUrl: 'https://api.test.com/v1', token: 't', maxRetries: 0, fetch: fetchFn, operations: { testOp: { unwrap: false } } });
+        const client = new FetchClient({ baseUrl: 'https://api.test.com/v1', token: 't', maxRetries: 0, fetch: fetchFn, operations: { testOp: { unwrap: false, credential: true, idempotent: false } } });
 
         await client.get('/test', undefined, { operationId: 'testOp' });
 
@@ -36,7 +36,7 @@ describe('built-in identity headers', () => {
 
     it('sends User-Agent on POST as well', async () => {
         const fetchFn = mockFetch();
-        const client = new FetchClient({ baseUrl: 'https://api.test.com/v1', token: 't', maxRetries: 0, fetch: fetchFn, operations: { testOp: { unwrap: false } } });
+        const client = new FetchClient({ baseUrl: 'https://api.test.com/v1', token: 't', maxRetries: 0, fetch: fetchFn, operations: { testOp: { unwrap: false, credential: true, idempotent: false } } });
 
         await client.post('/test', { a: 1 }, { operationId: 'testOp' });
 
@@ -46,7 +46,7 @@ describe('built-in identity headers', () => {
     it('sends X-Zarel-Api-Version when apiVersion is set', async () => {
         const fetchFn = mockFetch();
         const client = new FetchClient({
-            baseUrl: 'https://api.test.com/v1', token: 't', maxRetries: 0, fetch: fetchFn, operations: { testOp: { unwrap: false } },
+            baseUrl: 'https://api.test.com/v1', token: 't', maxRetries: 0, fetch: fetchFn, operations: { testOp: { unwrap: false, credential: true, idempotent: false } },
             apiVersion: '2026-06-01',
         });
 
@@ -57,7 +57,7 @@ describe('built-in identity headers', () => {
 
     it('omits X-Zarel-Api-Version when apiVersion is not set', async () => {
         const fetchFn = mockFetch();
-        const client = new FetchClient({ baseUrl: 'https://api.test.com/v1', token: 't', maxRetries: 0, fetch: fetchFn, operations: { testOp: { unwrap: false } } });
+        const client = new FetchClient({ baseUrl: 'https://api.test.com/v1', token: 't', maxRetries: 0, fetch: fetchFn, operations: { testOp: { unwrap: false, credential: true, idempotent: false } } });
 
         await client.get('/test', undefined, { operationId: 'testOp' });
 

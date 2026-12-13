@@ -18,7 +18,15 @@ export type LlmServiceProvider = 'anthropic' | 'bedrock' | 'gemini' | 'openai';
 export type LlmServiceScope = 'runtime' | 'contract';
 
 export interface LlmService {
+    /** Stable id (slug): the value a session's pin and a turn's override send. */
     name: string;
+    /**
+     * What a person reads: the label the contract's semantic plane declares for the service, in the
+     * request's locale, falling back to the canonical locale and then to `name`.
+     */
+    label: string;
+    /** The service's description in the request's locale; absent when the contract declares none. */
+    description?: string;
     provider: LlmServiceProvider;
     model: string;
     priority: number;
@@ -27,6 +35,8 @@ export interface LlmService {
     temperature?: number;
     /** Per-service override; absent when null. */
     max_tokens?: number;
+    /** Per-service override of the intent-confidence floor; absent when null. */
+    confidence_threshold?: number;
 }
 
 export type LlmServicesListResponse = LlmService[];

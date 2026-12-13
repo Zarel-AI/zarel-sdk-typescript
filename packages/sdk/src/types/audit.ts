@@ -6,7 +6,7 @@
  * Wire shapes of the runtime API's audit-log list responses, kept as plain
  * interfaces with no dependencies (same convention as `types/traces.ts`).
  *
- * Distinct from `AuditLogName` (`state_machine | flows`) in `resources/audit.ts`,
+ * Distinct from `AuditLogName` (`state_machine | flows | confirmations | approval_requests`) in `resources/audit.ts`,
  * which names the evidence hash-chains, not these listable logs.
  */
 
@@ -19,7 +19,7 @@ export interface BindingViolationAuditRow {
     readonly field: string;
     readonly binding_mode: 'bind' | 'assert' | 'immutable';
     readonly reason: string;
-    readonly input_sha256: string;
+    readonly input_digest: string | null;
     readonly input_masked: string;
     readonly path_context: string | null;
     readonly trace_id: string;
@@ -37,7 +37,8 @@ export interface TopicRefusalAuditRow {
     readonly strategy: string | null;
     readonly fallback_used: boolean;
     readonly contract_version: number;
-    readonly input_sha256: string;
+    /** Null once the tenant's turn period has taken what the message said. */
+    readonly input_digest: string | null;
     readonly input_masked: string;
     readonly latency_ms: number | null;
     readonly trace_id: string;

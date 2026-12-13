@@ -39,7 +39,7 @@ export type ContractFlowOnCompletionInline = ContractFlowOnCompletionInlinePaylo
 /** An on_completion entry from the dedicated routes: the full stored entry. */
 export type ContractFlowOnCompletion = ContractFlowOnCompletionPayload;
 
-/** What a contract DELETE answers — flow, skill, action and the two flow children.
+/** What a contract DELETE answers — flow, action and the two flow children.
  *  Not an empty body. */
 export type ContractDeletedAck = ContractDeletedAckPayload;
 

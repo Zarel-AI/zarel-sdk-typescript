@@ -15,6 +15,7 @@ import type { ContractLlmPatchPayload, ContractLlmWritePayload } from '../../gen
 import { McpServersResource } from './mcp-servers';
 import { TreatmentResource } from './treatment';
 import { TimezoneResource } from './timezone';
+import { LabelsResource } from './labels';
 import { ContractChannelsResource } from './channels';
 
 export class ContractAgentRoots {
@@ -24,6 +25,7 @@ export class ContractAgentRoots {
     readonly treatment: TreatmentResource;
     readonly mcpServers: McpServersResource;
     readonly timezone: TimezoneResource;
+    readonly labels: LabelsResource;
     readonly channels: ContractChannelsResource;
 
     constructor(client: FetchClient) {
@@ -38,6 +40,7 @@ export class ContractAgentRoots {
         // endpoint for it.
         this.mcpServers = new McpServersResource(client);
         this.timezone = new TimezoneResource(client);
+        this.labels = new LabelsResource(client);
         this.channels = new ContractChannelsResource(client);
     }
 }

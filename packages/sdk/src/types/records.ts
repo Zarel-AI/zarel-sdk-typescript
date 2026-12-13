@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
+import type { ConfirmationRetryOptions } from './confirmation';
+
 // ── Records ──────────────────────────────────────────────────────────────
 
 /**
@@ -64,4 +66,41 @@ export interface RecordListResponse {
 
 export type RecordResponse = RecordData;
 
-export type { BulkImportRequest, BulkImportResponse } from './imports';
+/**
+ * What `records.availability` asks. `duration` and `step` are milliseconds, as a `duration` field
+ * holds them; `step` defaults to `duration`. `from` and `to` are datetimes (a zoneless one is read in the
+ * tenant's timezone), `to` at most 31 days after `from`.
+ */
+export interface AvailabilityParams {
+    /** The id of the record the entity's exclusion is `over` — the professional, the room. */
+    resource: string | number;
+    from: string;
+    to: string;
+    duration: number;
+    step?: number;
+}
+
+/** One free slot: its start and its end (exclusive), as stored datetimes in the tenant's zone. */
+export interface AvailabilitySlot {
+    from: string;
+    to: string;
+}
+
+/** The free times of one resource in a window (`records.availability`). */
+export interface AvailabilityResponse {
+    free: AvailabilitySlot[];
+}
+
+/** A record and the version it was read at (`records.getVersioned`). The version is opaque, compared for equality only. */
+export interface VersionedRecord {
+    readonly record: RecordResponse;
+    readonly version: string;
+}
+
+/** Per-call options of a write over a record that exists. */
+export interface RecordRewriteOptions extends ConfirmationRetryOptions {
+    /** The version this write was computed from, sent as `If-Match`: the write commits only while the record is at it. */
+    expectedVersion?: string;
+}
+
+export type { BulkImportRequest } from './imports';

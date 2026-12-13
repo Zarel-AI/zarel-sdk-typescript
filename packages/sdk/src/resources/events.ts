@@ -2,8 +2,9 @@
 // Copyright 2026 Nicolas Moreno
 import { type FetchClient, localeQueryOrUndefined } from '../_internal/fetch-client';
 import type {
-    EventListResponse,
+    EventDeliveryListResponse,
     EventSubscriptionInput,
+    EventSubscriptionPatch,
     EventSubscriptionResponse,
     EventSubscriptionListResponse,
     EventSubscriptionDeactivateResponse,
@@ -57,11 +58,11 @@ export class EventsResource {
      * List event deliveries (the runtime log of dispatched webhook events,
      * `GET /runtime/events/delivery`).
      */
-    async listDeliveries(options?: LocaleOptions): Promise<EventListResponse> {
+    async listDeliveries(options?: LocaleOptions): Promise<EventDeliveryListResponse> {
         const q = localeQueryOrUndefined(options);
         return q
-            ? await this.client.get<EventListResponse>('/runtime/events/delivery', q, { operationId: 'listEventDeliveries' })
-            : await this.client.get<EventListResponse>('/runtime/events/delivery', undefined, { operationId: 'listEventDeliveries' });
+            ? await this.client.get<EventDeliveryListResponse>('/runtime/events/delivery', q, { operationId: 'listEventDeliveries' })
+            : await this.client.get<EventDeliveryListResponse>('/runtime/events/delivery', undefined, { operationId: 'listEventDeliveries' });
     }
 
     /**
@@ -82,6 +83,18 @@ export class EventsResource {
         return q
             ? await this.client.get<EventSubscriptionListResponse>('/runtime/events/subscriptions', q, { operationId: 'listEventSubscriptions' })
             : await this.client.get<EventSubscriptionListResponse>('/runtime/events/subscriptions', undefined, { operationId: 'listEventSubscriptions' });
+    }
+
+    /**
+     * Merge-patch a webhook subscription. Setting the key it already holds writes nothing, so a
+     * deployment can set its signing key on every run.
+     */
+    async updateSubscription(
+        subscriptionId: string | number,
+        patch: EventSubscriptionPatch,
+        requestOptions?: { signal?: AbortSignal },
+    ): Promise<EventSubscriptionResponse> {
+        return await this.client.patch<EventSubscriptionResponse>(`/runtime/events/subscriptions/${subscriptionId}`, patch, { operationId: 'patchEventSubscription', ...requestOptions });
     }
 
     /**

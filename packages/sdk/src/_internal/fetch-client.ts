@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
 import { ZarelAPIError, ZarelAuthError, ZarelError, ZarelTimeoutError } from '../errors';
-import type { ErrorBody } from '../types/platform';
 import type { LocaleOptions } from '../types/locale';
 import type {
     EventStreamHandle,
@@ -9,8 +8,8 @@ import type {
     EventStreamOptions,
 } from '../types/events-stream';
 import type { McpJsonRpcRequest, McpJsonRpcResponse } from '../types/mcp';
-import { resolveAuthHeaders } from './auth-headers';
-import { parseConfirmationChallenge } from './confirmation';
+import { resolveAuthHeaders, type RequireTokenCode } from './auth-headers';
+import { apiErrorOf, errorBodyOf } from './error-body';
 import { parseRetryAfter } from './retry-after';
 import { USER_AGENT } from './version';
 import { runOnError, runOnResponse, type Interceptors } from './interceptors';
@@ -56,7 +55,14 @@ export interface FetchClientOptions {
      * before any network I/O. The runtime and contract FetchClients set
      * this to `'runtime_token_missing'` or `'contract_token_missing'`.
      */
-    requireTokenCode?: 'runtime_token_missing' | 'contract_token_missing';
+    requireTokenCode?: RequireTokenCode;
+    /**
+     * Present when `token` is a credential the SDK renews itself — the token an API key was
+     * exchanged for. A 401 on an operation that carries the credential then drops it, and the
+     * request is sent ONCE more with a fresh one; a second 401 is the answer. Absent for a token the
+     * caller gave (a string or its own provider): the SDK cannot renew that, so a 401 is final.
+     */
+    invalidateToken?: () => void;
     /**
      * Transport-managed (no-token) mode: a credential-injecting transport (e.g.
      * a backend proxy that holds the user's session) sets `Authorization` server-side, so this client
@@ -82,10 +88,31 @@ export interface FetchClientOptions {
      * `operationId`; `{unwrap:true}` ⇒ the transport validates the
      * `{success,data}` envelope and returns `data`, `{unwrap:false}` ⇒ the body
      * is returned whole. The SINGLE unwrap authority (no runtime heuristic, no
-     * manual opt-outs). Injected per plane by `client.ts`
+     * manual opt-outs). `{credential:false}` ⇒ the operation declares
+     * `security: []`: the transport sends no `Authorization` header and requires
+     * no token for it. Injected per plane by `client.ts`
      * (`RUNTIME_OPERATIONS` / `CONTRACT_OPERATIONS`).
      */
-    operations: Readonly<Record<string, { unwrap: boolean }>>;
+    operations: Readonly<Record<string, OperationTraits>>;
+}
+
+/** The identity of one request, shared by every attempt and by a send after a renewed credential. */
+interface RequestIds {
+    readonly requestId: string;
+    readonly idempotencyKey: string;
+}
+
+/** What the generated map says of one operation (codegen from the OpenAPI document). */
+export interface OperationTraits {
+    readonly unwrap: boolean;
+    readonly credential: boolean;
+    /**
+     * The operation declares the `Idempotency-Key` header: its server answers a replay of one key
+     * with what the first attempt answered, so the request may be sent again after a retryable
+     * failure. A write without it is sent ONCE, because a 5xx or a lost answer does not say whether
+     * the write happened, and sending it again could run it twice. A read is retried either way.
+     */
+    readonly idempotent: boolean;
 }
 
 export interface RequestOptions {
@@ -112,6 +139,8 @@ export interface RequestOptions {
      * bundles. Auth, retry and the non-2xx error mapping are the same as JSON's.
      */
     responseType?: 'json' | 'arrayBuffer';
+    /** Handed a successful response's headers, for the call that reads one (a version's `ETag`). */
+    onResponseHeaders?: (headers: Headers) => void;
 }
 
 /**
@@ -127,14 +156,20 @@ export interface CallOptions {
      * pause to carry `X-Zarel-Confirmation-Token`.
      */
     headers?: Record<string, string>;
+    /** See `RequestOptions.skipIdempotency`. */
+    skipIdempotency?: boolean;
+    /** See `RequestOptions.onResponseHeaders`. */
+    onResponseHeaders?: (headers: Headers) => void;
 }
 
 // ── Internals ───────────────────────────────────────────────────────────
 
-const DEFAULT_TIMEOUT_MS = 30_000;
+export const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_RETRY_DELAY_MS = 500;
 const RETRYABLE_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
+/** The `409` code of a write whose key's first attempt is still running (`http-surface` §3). */
+const IDEMPOTENT_WRITE_IN_PROGRESS = 'idempotent_write_in_progress';
 // Ceiling for an honoured `Retry-After` so a huge/malicious value can't hang
 // the client (it still retries, just bounded).
 const MAX_RETRY_AFTER_MS = 60_000;
@@ -150,6 +185,21 @@ function generateId(): string {
         const v = c === 'x' ? r : (r & 0x3) | 0x8;
         return v.toString(16);
     });
+}
+
+/**
+ * A write's `Idempotency-Key`: 32 random bytes as 64 lowercase hex characters, the one shape the
+ * server parses a key with (`IdempotencyKeySchema`). A UUID is refused there.
+ */
+function generateIdempotencyKey(): string {
+    const bytes = new Uint8Array(32);
+    if (typeof globalThis.crypto?.getRandomValues === 'function') {
+        globalThis.crypto.getRandomValues(bytes);
+    } else {
+        // Fallback for environments without Web Crypto, as `generateId` has.
+        for (let i = 0; i < bytes.length; i++) bytes[i] = (Math.random() * 256) | 0;
+    }
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 function buildUrl(base: string, path: string, query?: Record<string, string | number | boolean | string[] | undefined>): string {
@@ -173,6 +223,12 @@ function buildUrl(base: string, path: string, query?: Record<string, string | nu
     return url.toString();
 }
 
+/** The keys a non-2xx error body's own envelope occupies; every other is `details`. */
+const ERROR_BODY_KEYS: ReadonlySet<string> = new Set(['error']);
+
+/** The keys a `{success:false}` envelope occupies; every other is `details`. */
+const SUCCESS_ENVELOPE_KEYS: ReadonlySet<string> = new Set(['success', 'data', 'message', 'error']);
+
 async function parseErrorBody(res: Response): Promise<ZarelAPIError> {
     let raw: unknown;
     try {
@@ -180,53 +236,10 @@ async function parseErrorBody(res: Response): Promise<ZarelAPIError> {
     } catch {
         // Response body is not JSON
     }
-    const body = (raw !== null && typeof raw === 'object') ? (raw as Record<string, unknown>) : undefined;
-    const error = body?.error as ErrorBody['error'] | undefined;
-
-    if (body !== undefined && error) {
-        // Preserve any non-standard top-level fields (everything except the
-        // canonical `error` envelope) as `details` — e.g. the assistant apply
-        // 409 `reseeded_changeset_id`/`base_hash`. Undefined when the
-        // body carries only `error`.
-        const details: Record<string, unknown> = {};
-        for (const key of Object.keys(body)) {
-            if (key !== 'error') details[key] = body[key];
-        }
-        // The confirmation challenge rides INSIDE the `error`
-        // envelope, so `details` (which carries only what is outside it) would
-        // drop it. Surfaced as its own typed field instead; parsed fail-closed,
-        // so an incomplete challenge degrades to an ordinary API error rather
-        // than promising a retry the client cannot make.
-        const confirmation = parseConfirmationChallenge(
-            (error as { confirmation?: unknown }).confirmation,
-        );
-        return new ZarelAPIError(
-            res.status,
-            error.type,
-            error.code,
-            error.message,
-            error.request_id,
-            error.field,
-            Object.keys(details).length > 0 ? details : undefined,
-            confirmation,
-        );
-    }
-
-    return new ZarelAPIError(
-        res.status,
-        'unknown',
-        'UNKNOWN',
-        `HTTP ${res.status}: ${res.statusText}`,
-        res.headers.get('x-request-id') ?? undefined,
-    );
-}
-
-/** The canonical success envelope: `{success, data, message?}` and nothing else. */
-interface SuccessEnvelope {
-    success: boolean;
-    data?: unknown;
-    message?: string;
-    error?: ErrorBody['error'];
+    return apiErrorOf(res.status, errorBodyOf(raw), {
+        message: `HTTP ${res.status}: ${res.statusText}`,
+        requestId: res.headers.get('x-request-id') ?? undefined,
+    }, ERROR_BODY_KEYS);
 }
 
 /**
@@ -244,26 +257,21 @@ function unwrapEnvelope<T>(body: unknown, status: number, requestId: string | un
             'malformed response: the OpenAPI marks this operation as envelope-wrapped but the body is not a {success,data} envelope',
         );
     }
-    const env = body as SuccessEnvelope;
-    if (env.success) {
+    const env = body as Record<string, unknown>;
+    if (env.success === true) {
         return env.data as T;
     }
     // success:false envelope on a 2xx response — surface as an API error.
-    throw new ZarelAPIError(
-        status,
-        env.error?.type ?? 'unknown',
-        env.error?.code ?? 'UNKNOWN',
-        env.error?.message ?? env.message ?? `HTTP ${status}: request failed`,
-        env.error?.request_id ?? requestId,
-        env.error?.field,
-    );
+    throw apiErrorOf(status, env, { message: `HTTP ${status}: request failed`, requestId }, SUCCESS_ENVELOPE_KEYS);
 }
 
 /** The optional slice of `CallOptions` every convenience method forwards verbatim. */
-function callExtras(options: CallOptions): Pick<RequestOptions, 'signal' | 'headers'> {
+function callExtras(options: CallOptions): Pick<RequestOptions, 'signal' | 'headers' | 'skipIdempotency' | 'onResponseHeaders'> {
     return {
         ...(options.signal ? { signal: options.signal } : {}),
         ...(options.headers ? { headers: options.headers } : {}),
+        ...(options.skipIdempotency !== undefined ? { skipIdempotency: options.skipIdempotency } : {}),
+        ...(options.onResponseHeaders ? { onResponseHeaders: options.onResponseHeaders } : {}),
     };
 }
 
@@ -277,7 +285,8 @@ function isAbortError(error: unknown): boolean {
     return error instanceof Error && error.name === 'AbortError';
 }
 
-function sleepWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
+/** Wait `ms`, or reject with the transport's `AbortError` once `signal` aborts. Also the wait between reads of a settling turn. */
+export function sleepWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
     if (signal?.aborted) {
         return Promise.reject(createAbortError());
     }
@@ -311,7 +320,8 @@ export class FetchClient {
     private readonly requireTokenCode: FetchClientOptions['requireTokenCode'];
     private readonly apiVersion?: string;
     private readonly interceptors?: Interceptors;
-    private readonly operations: Readonly<Record<string, { unwrap: boolean }>>;
+    private readonly operations: Readonly<Record<string, OperationTraits>>;
+    private readonly invalidateToken: (() => void) | undefined;
 
     constructor(options: FetchClientOptions) {
         // Construction never throws on missing token. When
@@ -328,18 +338,54 @@ export class FetchClient {
         this.apiVersion = options.apiVersion;
         this.interceptors = options.interceptors;
         this.operations = options.operations;
+        this.invalidateToken = options.invalidateToken;
     }
 
     async request<T>(options: RequestOptions): Promise<T> {
+        // The codegen-derived per-plane map is the SINGLE authority for what an operation needs:
+        // looked up before any network I/O, an unmapped operationId fails fast. An operation that
+        // declares `security: []` is sent with no credential and needs none.
+        const op = (Object.prototype.hasOwnProperty.call(this.operations, options.operationId) ? this.operations[options.operationId] : undefined);
+        if (!op) {
+            throw new ZarelError('unmapped operation: the generated unwrap map has no entry for this operationId', { reason: options.operationId });
+        }
+        // Generated once per request, so a request sent again after a renewed credential is still
+        // the SAME request to the server: one X-Request-Id, one Idempotency-Key.
+        const ids: RequestIds = {
+            requestId: options.headers?.['X-Request-Id'] ?? generateId(),
+            idempotencyKey: generateIdempotencyKey(),
+        };
         // Auth via the single shared authority: transport-managed
         // omits Authorization + skips the presence guard; otherwise it resolves
         // the token (string or provider), runs the presence guard, and yields
-        // the Bearer header — all before any network I/O.
-        const authHeaders = await resolveAuthHeaders(this.token, this.transportManaged, this.requireTokenCode);
+        // the Bearer header — all before any network I/O. Resolved OUTSIDE the send, so a
+        // credential that cannot be obtained (a refused API key) fails the request as it is.
+        const authHeaders = (): Promise<Record<string, string>> => (op.credential
+            ? resolveAuthHeaders(this.token, this.transportManaged, this.requireTokenCode)
+            : Promise.resolve({}));
+        const invalidate = op.credential && !this.transportManaged ? this.invalidateToken : undefined;
+        const first = await authHeaders();
+        if (invalidate === undefined) return await this.send<T>(options, op, ids, first);
+        try {
+            return await this.send<T>(options, op, ids, first);
+        } catch (error) {
+            // The plane refused a credential the SDK renews itself: drop it, and send once more
+            // with a fresh one. Nothing past a 401 was executed, so sending again repeats nothing.
+            if (!(error instanceof ZarelAuthError) || error.code !== 'unauthorized') throw error;
+            invalidate();
+            return await this.send<T>(options, op, ids, await authHeaders());
+        }
+    }
+
+    private async send<T>(
+        options: RequestOptions,
+        op: OperationTraits,
+        ids: RequestIds,
+        authHeaders: Record<string, string>,
+    ): Promise<T> {
         const url = buildUrl(this.baseUrl, options.path, options.query);
-        // Extract caller-provided X-Request-Id (if any) before building baseHeaders.
-        // It must NOT live in baseHeaders because it is set per-attempt below.
-        const requestId = (options.headers?.['X-Request-Id']) ?? generateId();
+        // The X-Request-Id must NOT live in baseHeaders because it is set per-attempt below.
+        const requestId = ids.requestId;
         const baseHeaders: Record<string, string> = {
             'User-Agent': USER_AGENT,
             ...(this.apiVersion !== undefined ? { [API_VERSION_HEADER]: this.apiVersion } : {}),
@@ -352,20 +398,25 @@ export class FetchClient {
             baseHeaders['Content-Type'] = 'application/json';
         }
 
-        // Auto-generate Idempotency-Key for POST/PUT/PATCH unless skipped.
-        // Generated once and reused across retries — this is intentional so
+        // Auto-generate Idempotency-Key for POST/PUT/PATCH, and for a DELETE whose operation declares
+        // it, unless skipped. Generated once and reused across retries — this is intentional so
         // the server can deduplicate replayed mutations.
         if (
             !options.skipIdempotency &&
-            ['POST', 'PUT', 'PATCH'].includes(options.method) &&
+            (['POST', 'PUT', 'PATCH'].includes(options.method) || (options.method === 'DELETE' && op.idempotent)) &&
             !baseHeaders['Idempotency-Key']
         ) {
-            baseHeaders['Idempotency-Key'] = generateId();
+            baseHeaders['Idempotency-Key'] = ids.idempotencyKey;
         }
 
         let lastError: Error | undefined;
+        // A read repeats nothing; a write repeats nothing only where its server reads the key, and
+        // only when it carries one: every attempt then carries the same.
+        const replayable = options.method === 'GET'
+            || (op.idempotent && baseHeaders['Idempotency-Key'] !== undefined);
+        const maxRetries = replayable ? this.maxRetries : 0;
 
-        for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+        for (let attempt = 0; attempt <= maxRetries; attempt++) {
             if (options.signal?.aborted) {
                 throw createAbortError();
             }
@@ -403,6 +454,7 @@ export class FetchClient {
                 await runOnResponse(this.interceptors, { method: options.method, url, status: response.status, attempt });
 
                 if (response.ok) {
+                    options.onResponseHeaders?.(response.headers);
                     if (options.responseType === 'arrayBuffer') {
                         return await response.arrayBuffer() as T;
                     }
@@ -419,30 +471,28 @@ export class FetchClient {
                         return undefined as T;
                     }
                     const parsed: unknown = await response.json();
-                    // The codegen-derived per-plane map is the SINGLE unwrap
-                    // authority. An unmapped operationId is a
-                    // fail-fast ZarelError (never a silent undefined); the build-time
-                    // cross-check guard makes that effectively never fire.
-                    const op = this.operations[options.operationId];
-                    if (!op) {
-                        throw new ZarelError(`unmapped operation: '${options.operationId}' has no entry in the generated unwrap map`);
-                    }
                     return op.unwrap ? unwrapEnvelope<T>(parsed, response.status, requestId) : (parsed as T);
                 }
 
                 // 401 → immediate auth error, no retry
                 if (response.status === 401) {
                     const apiError = await parseErrorBody(response);
-                    throw new ZarelAuthError(apiError.message, 'unauthorized');
+                    throw new ZarelAuthError('unauthorized', apiError.reason);
                 }
 
-                // Non-retryable error → throw immediately
-                if (!RETRYABLE_STATUS_CODES.has(response.status)) {
-                    throw await parseErrorBody(response);
+                // Non-retryable error → throw immediately. A write sent again under its key while the
+                // attempt that first carried it is still running is answered `409
+                // idempotent_write_in_progress`: the same key answers it once that ends, so it is
+                // retried like a transient failure, and only then.
+                const refusal = await parseErrorBody(response);
+                const inProgress = response.status === 409 && refusal.code === IDEMPOTENT_WRITE_IN_PROGRESS
+                    && options.method !== 'GET' && replayable;
+                if (!RETRYABLE_STATUS_CODES.has(response.status) && !inProgress) {
+                    throw refusal;
                 }
 
                 // Retryable error → store and continue loop
-                lastError = await parseErrorBody(response);
+                lastError = refusal;
                 // Honour the server's `Retry-After` for this attempt's wait.
                 retryAfterMs = parseRetryAfter(response.headers.get('Retry-After'), Date.now());
             } catch (error) {
@@ -471,7 +521,7 @@ export class FetchClient {
 
             // Wait before retry. An honoured `Retry-After` (clamped to the
             // ceiling) takes precedence over the exponential backoff with jitter.
-            if (attempt < this.maxRetries) {
+            if (attempt < maxRetries) {
                 let delay: number;
                 if (retryAfterMs !== undefined) {
                     delay = Math.min(retryAfterMs, MAX_RETRY_AFTER_MS);
@@ -518,8 +568,13 @@ export class FetchClient {
         return await this.request<T>({ method: 'PUT', path, body, operationId: options.operationId, ...callExtras(options) });
     }
 
-    async del<T>(path: string, options: CallOptions): Promise<T> {
-        return await this.request<T>({ method: 'DELETE', path, operationId: options.operationId, ...callExtras(options) });
+    /** A DELETE carries no body, so what narrows it rides the query, as `get`'s does. */
+    async del<T>(
+        path: string,
+        options: CallOptions,
+        query?: Record<string, string | number | boolean | string[] | undefined>,
+    ): Promise<T> {
+        return await this.request<T>({ method: 'DELETE', path, operationId: options.operationId, ...(query ? { query } : {}), ...callExtras(options) });
     }
 
     /**
@@ -571,8 +626,11 @@ export class FetchClient {
                 return { kind: 'open', body: response.body };
             }
             if (response.status === 401) {
+                // A credential the SDK renews is dropped, so the next stream opened carries a
+                // fresh one; this one ends, as every 401 on a stream does.
+                this.invalidateToken?.();
                 const apiError = await parseErrorBody(response);
-                return { kind: 'terminal', error: new ZarelAuthError(apiError.message, 'unauthorized') };
+                return { kind: 'terminal', error: new ZarelAuthError('unauthorized', apiError.reason) };
             }
             // 408/429/5xx are retryable (transient); 403 + other 4xx are terminal.
             if (RETRYABLE_STATUS_CODES.has(response.status)) {
@@ -622,7 +680,7 @@ export class FetchClient {
         if (!response.ok) {
             if (response.status === 401) {
                 const apiError = await parseErrorBody(response);
-                throw new ZarelAuthError(apiError.message, 'unauthorized');
+                throw new ZarelAuthError('unauthorized', apiError.reason);
             }
             throw await parseErrorBody(response);
         }

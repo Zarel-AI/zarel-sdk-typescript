@@ -11,13 +11,13 @@ const VALID_CONVERSATION_DATA = {
     entity: 'conversation/turns',
     record_id: 's1#3',
     timestamp: '2026-06-16T00:00:00.000Z',
-    payload: { session_key: 's1', turn_number: 3, role: 'assistant' },
+    payload: { session_key: 's1', turn_number: 3, role: 'assistant', state: 'answered' },
 };
 
 function sseBody(...chunks: string[]): ReadableStream<Uint8Array> {
     const enc = new TextEncoder();
     return new ReadableStream<Uint8Array>({
-        start(controller) {
+        start(controller): void {
             for (const c of chunks) controller.enqueue(enc.encode(c));
             controller.close();
         },

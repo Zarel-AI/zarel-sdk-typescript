@@ -1,6 +1,7 @@
 # @zarel-ai/sdk
 
-TypeScript SDK for the [Zarel](https://zarel.ai) API.
+TypeScript SDK for [Zarel](https://zarel.ai), a platform for building AI agents.
+What the agent can do and who authorizes it is in a contract, and an engine checks each action against it before it runs: code, not AI.
 
 ## Installation
 
@@ -13,16 +14,16 @@ npm install @zarel-ai/sdk
 `@zarel-ai/sdk` exposes a single `Zarel` client with two explicit plane
 namespaces — `client.runtime.*` (records, tools, conversation, flows, traces,
 …) and `client.contract.*` (spec, entities, roles, authorization,
-capabilities, schemas, processModel, runtime config, …). Each plane targets its own host and accepts an
-independent JWT.
+capabilities, schemas, processModel, runtime config, …). Each plane targets its own host and takes
+its own credential: an API key the SDK exchanges itself, or a token you obtained.
 
 ```typescript
 import { Zarel } from '@zarel-ai/sdk';
 
 const zarel = new Zarel({
   tenant: 'acmecorp',
-  runtimeToken: process.env.ZAREL_RUNTIME_TOKEN!,    // JWT class: tenant
-  contractToken: process.env.ZAREL_CONTRACT_TOKEN!,  // JWT class: contract
+  runtimeApiKey: process.env.ZAREL_RUNTIME_API_KEY!,    // zrl_sk_… — exchanged for a runtime token
+  contractApiKey: process.env.ZAREL_CONTRACT_API_KEY!,  // zrl_ck_… — exchanged for a contract token
 });
 
 // ── runtime plane (https://acmecorp.zarel.ai/v1) ────────────
@@ -31,31 +32,85 @@ const tickets = await zarel.runtime.records.list('tickets');
 await zarel.runtime.actions.dispatch('cancel_booking', { record_id: 42 });
 
 // ── contract plane (https://acmecorp.admin.zarel.ai/v1) ─────
-const diff = await zarel.contract.spec.diff(yamlSource);
+const diff = await zarel.contract.spec.diff({ proposed_spec: yamlSource });
 await zarel.contract.entities.create({ name: 'orders' /* ... */ });
-await zarel.contract.actions.patch('replace_component', { enforcement: 'advisory' });
+await zarel.contract.actions.patch('update_order_status', { enforcement: 'advisory' });
 ```
 
-Either token can be omitted if you only need one plane; touching the
-other plane throws `ZarelAuthError` with a code identifying which token
-is missing (`runtime_token_missing` / `contract_token_missing`). See
+Either plane's credential can be omitted if you only need the other; touching
+a plane without one throws `ZarelAuthError` with a code identifying which is
+missing (`runtime_token_missing` / `contract_token_missing`). See
 [Error Handling](#error-handling).
+
+### Authenticating with an API key
+
+An API key belongs to one plane: a runtime key (`zrl_sk_…`) is exchanged on the app's runtime host,
+a contract key (`zrl_ck_…`) on its admin host. A key is issued for an app (the website's Getting
+Started says how); the SDK never creates one. With `runtimeApiKey` or `contractApiKey`, the SDK exchanges the key at
+`POST {plane base URL}/auth/api-key` on the plane's first request, reuses the 15-minute token it
+answers until shortly before it expires, and exchanges again then — a process that runs for days
+needs nothing more. When the plane answers `401` (the token was revoked early), the SDK exchanges
+once more and retries that request **once**. The key is sent to the exchange and nowhere else: no
+interceptor, header or error message carries it.
+
+A key and a token for the same plane are exclusive — the constructor refuses both, and refuses a key
+with `transportManaged`. To act as a signed-in person, pass that person's token instead
+(`runtimeToken`, `contractToken`, a string or a provider).
 
 Tenant provisioning is not part of this SDK; it
 operates against a tenant that already exists.
+
+### Signing a person in: the identity client
+
+The SDK covers the planes **and** the tenant's identity provider. `IdentityClient` is the one
+OpenID Connect client of a public client — authorization code with PKCE, refresh, revocation and the
+device grant (RFC 8628) — so a browser, a CLI and a script do not each write that protocol:
+
+```typescript
+import { IdentityClient, identityHostOf } from '@zarel-ai/sdk';
+
+const issuer = `https://${identityHostOf('acmecorp.zarel.ai')}`; // derived from the runtime host
+const identity = new IdentityClient({ issuer, clientId: 'cli' });
+const device = await identity.requestDeviceAuthorization([runtimeOrigin]);
+// show device.user_code, then poll: identity.pollDeviceToken(device.device_code, runtimeOrigin)
+```
+
+It holds no state (what you keep — a verifier, a refresh token — is yours), omits credentials on every
+request, takes its transport as `fetch` (the platform's by default), and reads a refusal by its
+RFC 6749 `error` code (`IdentityRefusal.code`), never by its text.
+
+## Verifying a webhook, and addressing a tenant
+
+```ts
+import { verifyWebhookDelivery, WEBHOOK_SIGNATURE_HEADER_LOWER, WEBHOOK_DELIVERY_ID_HEADER_LOWER } from '@zarel-ai/sdk/webhooks';
+import { buildRuntimeApiBaseUrl } from '@zarel-ai/sdk';
+
+const ok = verifyWebhookDelivery({
+    secret, body: rawBody, now: Math.floor(Date.now() / 1000),
+    header: req.headers[WEBHOOK_SIGNATURE_HEADER_LOWER] as string | undefined,
+    deliveryId: req.headers[WEBHOOK_DELIVERY_ID_HEADER_LOWER] as string | undefined,
+});
+
+buildRuntimeApiBaseUrl('northwind', { baseDomain: 'zarel.ai' }); // https://northwind.zarel.ai/v1
+```
+
+The address builders read no environment: the installation is the argument.
 
 ## Configuration
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `tenant` | `string` | — | Tenant slug; derives `runtimeBaseUrl` and `contractBaseUrl` when those are not set |
-| `runtimeToken` | `string \| (() => string \| Promise<string>)` | — | Runtime-plane credential (`token_class: tenant`). A static JWT **or** a provider resolved before each request (auth-callback / refresh) |
+| `tenant` | `string` | — | Tenant name; derives `runtimeBaseUrl` and `contractBaseUrl` when those are not set |
+| `runtimeToken` | `string \| (() => string \| Promise<string>)` | — | Runtime-plane credential (`token_class: runtime`). A static JWT **or** a provider resolved before each request (auth-callback / refresh) |
 | `contractToken` | `string \| (() => string \| Promise<string>)` | — | Contract-plane credential (`token_class: contract`); same string-or-provider shape |
+| `runtimeApiKey` | `string` | — | A runtime API key (`zrl_sk_…`), exchanged for a runtime token and renewed by the SDK (see [Authenticating with an API key](#authenticating-with-an-api-key)). Exclusive with `runtimeToken` |
+| `contractApiKey` | `string` | — | A contract API key (`zrl_ck_…`), exchanged on the admin host. Exclusive with `contractToken` |
+| `mcpToken` | `string \| (() => string \| Promise<string>)` | — | Credential for the MCP server (`runtime.mcp`): a token issued for the resource `{runtime origin}/v1/runtime/mcp`, whose audience no other route accepts — a runtime token is refused there |
 | `transportManaged` | `boolean` | `false` | Transport-managed (no-token) mode for **both** planes: the SDK omits the `Authorization` header and skips the token-presence guard, leaving auth to a credential-injecting transport (e.g. a BFF proxy). Opt-in — direct consumers keep the token-required guard |
 | `runtimeBaseUrl` | `string` | `https://{tenant}.zarel.ai/v1` | Override the runtime host |
 | `contractBaseUrl` | `string` | `https://{tenant}.admin.zarel.ai/v1` | Override the contract host |
 | `timeout` | `number` | `30000` | Request timeout (ms) — applied to both planes |
-| `maxRetries` | `number` | `3` | Max retries on 5xx / network errors |
+| `maxRetries` | `number` | `3` | Max retries on 5xx / network errors, of a read or of a write that declares `Idempotency-Key` (see [Retries](#retries)) |
 | `retryDelay` | `number` | `500` | Base retry delay (ms, exponential backoff) |
 | `apiVersion` | `string` | — | When set, sends `X-Zarel-Api-Version: <value>` on every request (both planes). Forward-looking — no backend reads it yet |
 | `interceptors` | `Interceptors` | — | Per-attempt request/response/error hooks (both planes). See [Interceptors](#interceptors) |
@@ -78,19 +133,22 @@ runtime plane falls back to `https://api.zarel.ai/v1`.
 | `runtime.tools` | `list`, `mcp.list`, `call`, `userCatalog` |
 | `runtime.records` | `list`, `get`, `create`, `update`, `delete`, `bulk` |
 | `runtime.actions` | `dispatch` |
-| `runtime.stateMachine` | `listInstances`, `getInstance`, `listEvents`, `getEvent`, `listTransitionRequests`, `listPendingTransitions`, `getTransitionRequest`, `createTransitionRequest`, `resolveTransitionRequest`, `replay` |
+| `runtime.stateMachine` | `listInstances`, `getInstance`, `listEvents`, `getEvent`, `replay` |
+| `runtime.approvalRequests` | `list`, `listPending`, `get`, `create`, `resolve` (`/runtime/approval-requests`). A request raised on a transition with `timeout_seconds` carries `expires_at`; resolving it after that throws `ZarelAPIError` with `code:'approval_request_expired'` (409), and its `status` is `expired` from then on. A request is a transition or a write a headless flow held (`kind: 'write'`, with its `verb`, `params` and `guards`, each `{ name, deciders }`: approving it needs one of every guard's `deciders`); approving a held write whose record changed throws `code:'approval_request_superseded'` (409); a held write nobody decided before its run ended has `status` `run_ended` |
 | `runtime.flows` | `instances.{list, get}` (`list` accepts an optional `{flow}` filter), `callbacks.{resolve}` |
-| `runtime.mcp` | `call(message)` — POST one MCP JSON-RPC message to `/runtime/mcp`, returns the typed `McpJsonRpcResponse` |
-| `runtime.events` | `subscriptions.{list, create, delete}`, `deliveries.{list}` |
+| `runtime.mcp` | `call(message)` — POST one MCP JSON-RPC message to `/runtime/mcp` with `mcpToken`, returns the typed `McpJsonRpcResponse` |
+| `runtime.events` | `subscriptions.{list, create, update, delete}`, `deliveries.{list}` |
 | `runtime.roles.assignments` | `list`, `create`, `delete` |
 | `runtime.entities` | `recompute` (rewrites `runtime.records`; entity *authoring* is `contract.entities`) |
 | `llm` | `services.{list, get}`, `credentials.{list, get, put, delete}` |
 | `embeddings` | `credentials.{list, get, put, delete}` (per provider; write-only on the secret) |
 | `runtime.imports` | `snapshot` |
 | `runtime.traces` | `get`, `list`, `replay`, `bundle` |
-| `runtime.audit` | `list(log, params?)` — paginated, filterable listing of a privacy-preserving audit log (`log` ∈ `binding_violations` \| `topic_refusals`); returns a `PagePromise` (`await` → one page, `for await` → auto-paginate). `evidence(log, { from?, to? })` — download a signed tamper-evidence bundle (`.tar.gz`) for an event hash-chain (`log` ∈ `state_machine` \| `flows`) for offline `zarel verify`; optional inclusive `seq` range bounds a large log (over-cap → HTTP 413) |
+| `runtime.audit` | `list(log, params?)` — paginated, filterable listing of a privacy-preserving audit log (`log` ∈ `binding_violations` \| `topic_refusals`); returns a `PagePromise` (`await` → one page, `for await` → auto-paginate). `evidence(log, { from?, to? })` — download a signed tamper-evidence bundle (`.tar.gz`) for an event hash-chain (`log` ∈ `AUDIT_LOG_NAMES`: `state_machine` \| `flows` \| `channels` \| `confirmations` \| `approval_requests` \| `budgets`, the last being every turn a `hard` conversation ceiling refused) for offline `zarel verify`; optional inclusive `seq` range bounds a large log (over-cap → HTTP 413). `checkpoints(log, { from?, to?, limit?, cursor? })` — one page of the chain's published signed heads and their anchors, never an event (`read_checkpoints`, which a contract may grant to `public`: read it with a `Zarel.anonymous(...)` client). `coverage({ from, to })` — per audited table, the writes recorded in the window and how many a chain event of the same transaction attests (`read_coverage`). `AUDIT_LOG_NAMES` lists the chains |
 | `runtime.receipts` | `list(params?)` — the AUTHENTICATED caller's OWN governance receipts, normalized over the three audit signals (`refusal` \| `binding_violation` \| `validation_violation`); always scoped server-side to the token actor (no `view_traces`), returns a `PagePromise` (`await` → one page, `for await` → auto-paginate). Filter by `signal` / `trace_id` / `from` / `to`. Each receipt carries only a non-reversible proof (hash + masked value), never the raw value |
-| `runtime.system` | `health`, `metrics`, `apiKeys.{list, create, delete}` |
+| `runtime.session` | `anonymous()` — open the tenant's anonymous session; needs no credential. `Zarel.anonymous(options)` is a client that opens it on its first request, reuses it, and renews it before it expires: what a reader with no account uses for what the tenant grants to `public` |
+| `runtime.registration` | `status()` — `{ open }`: whether the tenant lets people register themselves, the check its identity provider makes before registering anyone. Any principal may read it, the anonymous session included |
+| `runtime.system` | `health` |
 | `runtime.authorizations` | `effective` — self-scoped effective-authorizations introspection |
 
 ### `client.contract.*`
@@ -101,10 +159,9 @@ runtime plane falls back to `https://api.zarel.ai/v1`.
 | `contract.entities` | `list`, `get`, `create`, `put`, `patch`, `delete`; `fields(name).{list, get, create, put, patch, delete}`; `fields(name).transitions(field).{list, get, create, put, patch, delete}` |
 | `contract.roles` | `list`, `get`, `create`, `put`, `update`, `delete` (`put` = wholesale replace, `update` = partial patch) |
 | `contract.flows` | `list`, `get`, `create`, `update`, `patch`, `delete`; `steps(name).{list, get, create, put, patch, delete}`; `onCompletion(name).{list, get, create, put, patch, delete}` — flow *definitions* (the `contract.flows` plane; runs live on `runtime.flows.instances`) |
-| `contract.authorization` | `list(role)`, `get(role, onPath)`, `create(role, grant)`, `put(role, onPath, actions)`, `patch(role, onPath, actions)`, `del(role, onPath)` — the WHOLE authorization surface, addressed by `(role, on-path)` regardless of family. `ceiling.get()` — read-only owner/plan-envelope introspection |
-| `contract.skills` | `list`, `get`, `create`, `put`, `patch`, `delete` (`put` = wholesale replace, `patch` = merge of the members it names) |
+| `contract.authorization` | `list(role)`, `get(role, onPath)`, `create(role, grant)`, `put(role, onPath, actions, version)`, `patch(role, onPath, actions, version)`, `removeActions(role, onPath, actions, version)`, `del(role, onPath, version)`, `edit(role, onPath, decide)` — the WHOLE authorization surface, addressed by `(role, on-path)` regardless of family, the runtime system root included (`del('public', 'system', version)` stops publishing evidence to `public`). `ceiling.get()` — read-only owner/plan-envelope introspection |
 | `contract.actions` | `list`, `get`, `create`, `put`, `patch`, `delete` (DELETE may surface 501) |
-| `contract.assistant` | `createSession`, `conversationSend`, `getChangeset`, `applyChangeset`, `discardChangeset` — conversational authoring (conversation stages into one changeset; `applyChangeset({base_hash})` is the sole mutation, one version bump). On staleness `applyChangeset` throws `ZarelAPIError` with `code:'contract_hash_mismatch'` and `details.{reseeded_changeset_id, base_hash}` |
+| `contract.assistant` | `createSession`, `conversationSend` (answers `202` once the turn is kept), `listTurns`, `streamEvents`, `settled(accepted)` / `ask(input)` (wait for the turn to settle: the one wait, as `runtime.conversation.settled`), `getChangeset`, `applyChangeset`, `discardChangeset` — conversational authoring (conversation stages into one changeset; `applyChangeset({base})` is the sole mutation, one version bump). On staleness `applyChangeset` throws `ZarelAPIError` with `code:'contract_hash_mismatch'` and `details.{reseeded_changeset_id, base}` |
 | `contract.batch` | `execute` (Microsoft Graph-style envelope) |
 | `contract.capabilities` | `list`, `get`, `create`, `put`, `patch`, `delete` |
 | `contract.constraints` | same |
@@ -112,8 +169,8 @@ runtime plane falls back to `https://api.zarel.ai/v1`.
 | `contract.metadata` | `get`, `put`, `patch` (composite singleton) |
 | `contract.events.rules` | CRUD on `/contract/events/rules*` |
 | `contract.processModel` | `get`/`put`/`patch` (the process-model document) + `phases.{list,get,create,put,patch,delete}` |
-| `contract.quotas` | **no resource, by design.** The per-role bounds (`max_chained_actions_per_turn`, `composite_write.*`) have no admin route — they are declared by publishing the contract, so there is nothing for the SDK to call |
-| `contract.{llm,embeddings,treatment,rails,channels,mcpServers,profiles,timezone}` | Contract root sections (admin host). Distinct from the runtime-plane `client.runtime.*`. Singletons: `llm`, `rails`, `embeddings`, `timezone` (`get`/`put` only), `events.delivery`, `assistant` (`get`/`put`/`patch` + `vocabulary` collection). Collections: `mcpServers` (+ `allowedTools(ns)`), `profiles`, `channels` (+ `credentials`) |
+| `contract.quotas` | **no resource, by design.** The per-role bounds (`max_chained_actions_per_turn`, `composite_write.*`, and the conversation caps `max_*_turns_*` / `max_*_tokens_*` with `hard`) have no admin route — they are declared by publishing the contract, so there is nothing for the SDK to call. A turn they refuse before it acts answers `429` with `CONVERSATION_TURN_LIMIT` or `CONVERSATION_TOKEN_LIMIT`, on `runtime.conversation` and `contract.assistant` alike: both planes draw on one ceiling per actor. A turn they stop after it acted is answered — what it did happened, so a retry would repeat it — and the response carries `ceiling: { code, window }` |
+| `contract.{llm,embeddings,treatment,rails,channels,mcpServers,profiles,timezone}` | Contract root sections (admin host). Distinct from the runtime-plane `client.runtime.*`. Singletons: `llm`, `rails`, `embeddings`, `timezone` (`get`/`put` only), `assistant` (`get`/`put`/`patch` + `vocabulary` collection). Collections: `mcpServers` (+ `allowedTools(ns)`), `profiles`, `channels` (+ `credentials`) |
 
 _The namespace hierarchy mirrors the contract API's OpenAPI surface one-to-one._
 
@@ -128,23 +185,26 @@ root (`records/{entity}`, `flows/{flow}`, `llm/services/{name}`).
 // Everything a role holds, canonically ordered
 const { grants } = await client.contract.authorization.list('support');
 
-// Create-or-replace one grant (idempotent). An action is a bare string or a
-// single-key attenuation carrying `fields` / `scope` / `when`.
-await client.contract.authorization.put('support', 'records/orders', [
-  'read',
-  'list',
-  { update: { fields: ['status'] } },
-]);
-
-// Merge actions into an existing grant — adds or re-attenuates, never drops
-await client.contract.authorization.patch('support', 'records/orders', ['create']);
-
-await client.contract.authorization.del('support', 'records/orders');
+// Apply one change without losing anyone else's. `decide` states your intent over the grant as it
+// stands, or `null` when it already says that. An action is a bare string or a single-key attenuation
+// carrying `fields` / `scope` / `when`, and a PATCH replaces an action's whole statement.
+await client.contract.authorization.edit('support', 'records/orders', (current) => (
+  current === null
+    ? { kind: 'create', grant: { on: 'records/orders', actions: ['read', { update: { fields: { kind: 'only', only: [{ field: 'status' }] } } }] } }
+    : { kind: 'patch', actions: [{ update: { fields: { kind: 'only', only: [{ field: 'status' }] } } }] }
+));
 ```
 
-`create(role, grant)` is the create-only verb: it returns **409** when a grant on
-that on-path already exists, so it and the idempotent `put` never disagree about
-duplicates.
+`create(role, grant)` is the one verb that creates: it returns **409** when a grant on
+that on-path already exists, and the others return **404** when none does. A write from a
+version the grant moved past returns **412** and writes nothing, and the error's
+`details.current` is the grant as it is now; `edit` reads it again and decides again, at most
+`GRANT_EDIT_ATTEMPTS` times, so prefer it. A write with no version is **428**.
+
+`put`, `patch`, `removeActions` and `del` take the version by hand. A write edits your draft, so the
+version to state is the one a read through it answers (`Zarel-Draft: mine`, `DRAFT_READ_HEADER`, on a
+request interceptor): `get` and `list` without it answer the live contract, and from a second edit of
+one grant on that version no longer holds.
 
 Writes are bounded by the **plan ceiling**. Two `403`s are expected
 and worth handling distinctly: `ceiling_exceeded` (the grant is outside the
@@ -249,18 +309,20 @@ try {
   await zarel.runtime.records.list('tickets');
 } catch (err) {
   if (err instanceof ZarelAuthError) {
-    // Three discrete codes, distinguishable without parsing messages:
-    //   'runtime_token_missing'  — runtime call without runtimeToken (pre-network)
-    //   'contract_token_missing' — contract call without contractToken (pre-network)
-    //   'unauthorized'           — server returned 401
+    // Four discrete codes, distinguishable without parsing messages:
+    //   'runtime_token_missing'  — runtime call without runtimeToken or runtimeApiKey (pre-network)
+    //   'contract_token_missing' — contract call without contractToken or contractApiKey (pre-network)
+    //   'mcp_token_missing'      — runtime.mcp call without mcpToken (pre-network)
+    //   'unauthorized'           — server returned 401, or the exchange refused the API key
     switch (err.code) {
-      case 'runtime_token_missing': /* configure runtimeToken */ break;
-      case 'contract_token_missing': /* configure contractToken */ break;
+      case 'runtime_token_missing': /* configure runtimeToken or runtimeApiKey */ break;
+      case 'contract_token_missing': /* configure contractToken or contractApiKey */ break;
+      case 'mcp_token_missing': /* configure mcpToken */ break;
       case 'unauthorized': /* refresh / re-mint */ break;
     }
   }
   if (err instanceof ZarelAPIError) {
-    console.error(`API Error ${err.status}: [${err.code}] ${err.message}`);
+    console.error(`API Error ${err.status}: [${err.code}] ${err.reason}`);
   }
   if (err instanceof ZarelTimeoutError) {
     console.error('Request timed out');
@@ -271,8 +333,14 @@ try {
 ## Retries
 
 The SDK automatically retries on `408`, `429`, `500`, `502`, `503`, `504`
-status codes and network errors using exponential backoff with jitter.
-`401` immediately throws `ZarelAuthError` (no retry); `400` / `403` /
+status codes, timeouts and network errors using exponential backoff with jitter —
+every read, and a write only when its operation declares the `Idempotency-Key`
+header, which the SDK sends once per request and reuses on every attempt. Any other
+write is sent **once**: a `5xx` or a lost answer does not say whether it was carried
+out, and sending it again could carry it out twice. `maxRetries` bounds the retries
+of what may be retried; it never makes a write retryable.
+`401` throws `ZarelAuthError` — at once for a token you passed, and after one
+fresh exchange and one retry for a plane configured with an API key; `400` / `403` /
 `404` / `501` surface as `ZarelAPIError` without retry.
 
 **`Retry-After`** — when a retryable response (typically `429` / `503`) carries
@@ -289,7 +357,7 @@ observe and augment requests without replacing the transport:
 
 ```ts
 const client = new Zarel({
-    tenant: 'my_application',
+    tenant: 'my-application',
     runtimeToken: token,
     interceptors: {
         onRequest: (ctx) => { ctx.headers['X-Trace-Id'] = traceId(); }, // mutate in place
@@ -350,7 +418,8 @@ server EOF, `5xx`, `408`, `429`) reconnects with bounded exponential backoff +
 `Last-Event-ID`, indefinitely until `close()`/abort. A terminal status (`401`/`403`
 and other `4xx`) calls `onError` once and stops. Pass `{ reconnect: false }` for a
 single connection, `{ signal }` to abort via an `AbortSignal`, or `{ lastEventId }`
-to resume from a known position.
+to seed that header. The server replays nothing, so read to catch up on what a
+disconnect missed. `conversation.turn_created` reaches only the session's owner.
 
 ### `events.iterate(...)` — async-iterable view
 
@@ -383,8 +452,9 @@ signals); `signal`/`reconnect`/`lastEventId` apply identically.
 ## MCP transport (`runtime.mcp.call`)
 
 `client.runtime.mcp.call(message)` sends one MCP JSON-RPC message to the tenant's
-stateless MCP "Streamable HTTP" transport (`POST /runtime/mcp`, runtime plane) and
-returns the typed `McpJsonRpcResponse`. It accepts either an `application/json` body
+stateless MCP "Streamable HTTP" transport (`POST /runtime/mcp`, on the runtime host) and
+returns the typed `McpJsonRpcResponse`. The MCP server is a resource of its own: the call carries
+`mcpToken`, a token issued for `{runtime origin}/v1/runtime/mcp`, and never the runtime token. It accepts either an `application/json` body
 or a single `text/event-stream` frame (the server chooses) and de-frames both —
 bare JSON-RPC, never the `{success,data}` envelope. A **protocol-level** JSON-RPC
 error is returned in the union (not thrown); **transport** failures throw
@@ -402,7 +472,7 @@ server-push) use `@modelcontextprotocol/sdk`.
 
 ## Requirements
 
-- Node.js 18+ (for native `fetch`)
+- Node.js 22.12+ (for native `fetch`)
 - TypeScript 5.0+ (for type-safe usage)
 
 ## License

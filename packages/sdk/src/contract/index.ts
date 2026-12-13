@@ -22,13 +22,14 @@ import { ConstraintsResource } from './constraints';
 import { SchemasResource } from './schemas';
 import { MetadataResource } from './metadata';
 import { ContractEventsResource } from './events';
-import { ProcessModelResource } from './process-model';
 import { ContractAgentRoots } from './roots';
-import { BatchResource } from './batch';
-import { SkillsResource } from './skills';
+import { batchOf, type BatchRequest, type BatchResult } from './batch';
+import { DraftsResource } from './drafts';
+import { PublicationsResource } from './publications';
 import { ContractActionsResource } from './actions';
 import { ContractFlowsResource } from './flows';
 import { AssistantResource } from './assistant';
+import { ApiKeysResource } from './api-keys';
 
 // ── Composite sub-namespaces (idiomatic taxonomy) ──────────────────────
 
@@ -62,8 +63,12 @@ class ContractSpec {
         this.snapshot = new ContractSpecSnapshot(this._c);
     }
     publish = (...args: Parameters<SpecResource['publish']>): ReturnType<SpecResource['publish']> => this._c.publish(...args);
+    publishSemantics = (...args: Parameters<SpecResource['publishSemantics']>): ReturnType<SpecResource['publishSemantics']> => this._c.publishSemantics(...args);
     diff = (...args: Parameters<SpecResource['diff']>): ReturnType<SpecResource['diff']> => this._c.diff(...args);
     apply = (...args: Parameters<SpecResource['apply']>): ReturnType<SpecResource['apply']> => this._c.apply(...args);
+    export = (...args: Parameters<SpecResource['export']>): ReturnType<SpecResource['export']> => this._c.export(...args);
+    copySources = (...args: Parameters<SpecResource['copySources']>): ReturnType<SpecResource['copySources']> => this._c.copySources(...args);
+    copySource = (...args: Parameters<SpecResource['copySource']>): ReturnType<SpecResource['copySource']> => this._c.copySource(...args);
 }
 
 class ContractFieldTransitions {
@@ -72,32 +77,32 @@ class ContractFieldTransitions {
         private readonly _entityName: string,
         private readonly _fieldName: string,
     ) {}
-    list = (options?: Parameters<EntitiesResource['listFieldTransitions']>[2]) =>
+    list = (options?: Parameters<EntitiesResource['listFieldTransitions']>[2]): ReturnType<EntitiesResource['listFieldTransitions']> =>
         this._e.listFieldTransitions(this._entityName, this._fieldName, options);
-    get = (from: string, to: string, options?: Parameters<EntitiesResource['getFieldTransition']>[4]) =>
-        this._e.getFieldTransition(this._entityName, this._fieldName, from, to, options);
-    create = (input: Parameters<EntitiesResource['createFieldTransition']>[2]) =>
+    get = (name: string, options?: Parameters<EntitiesResource['getFieldTransition']>[3]): ReturnType<EntitiesResource['getFieldTransition']> =>
+        this._e.getFieldTransition(this._entityName, this._fieldName, name, options);
+    create = (input: Parameters<EntitiesResource['createFieldTransition']>[2]): ReturnType<EntitiesResource['createFieldTransition']> =>
         this._e.createFieldTransition(this._entityName, this._fieldName, input);
-    put = (from: string, to: string, input: Parameters<EntitiesResource['replaceFieldTransition']>[4]) =>
-        this._e.replaceFieldTransition(this._entityName, this._fieldName, from, to, input);
-    patch = (from: string, to: string, patch: Parameters<EntitiesResource['patchFieldTransition']>[4]) =>
-        this._e.patchFieldTransition(this._entityName, this._fieldName, from, to, patch);
-    delete = (from: string, to: string) =>
-        this._e.deleteFieldTransition(this._entityName, this._fieldName, from, to);
+    put = (name: string, input: Parameters<EntitiesResource['replaceFieldTransition']>[3]): ReturnType<EntitiesResource['replaceFieldTransition']> =>
+        this._e.replaceFieldTransition(this._entityName, this._fieldName, name, input);
+    patch = (name: string, patch: Parameters<EntitiesResource['patchFieldTransition']>[3]): ReturnType<EntitiesResource['patchFieldTransition']> =>
+        this._e.patchFieldTransition(this._entityName, this._fieldName, name, patch);
+    delete = (name: string): ReturnType<EntitiesResource['deleteFieldTransition']> =>
+        this._e.deleteFieldTransition(this._entityName, this._fieldName, name);
 }
 
 class ContractEntityFields {
     constructor(private readonly _e: EntitiesResource, private readonly _entityName: string) {}
-    list = (options?: Parameters<EntitiesResource['listFields']>[1]) => this._e.listFields(this._entityName, options);
-    get = (fieldName: string, options?: Parameters<EntitiesResource['getField']>[2]) =>
+    list = (options?: Parameters<EntitiesResource['listFields']>[1]): ReturnType<EntitiesResource['listFields']> => this._e.listFields(this._entityName, options);
+    get = (fieldName: string, options?: Parameters<EntitiesResource['getField']>[2]): ReturnType<EntitiesResource['getField']> =>
         this._e.getField(this._entityName, fieldName, options);
-    create = (field: Parameters<EntitiesResource['addField']>[1]) => this._e.addField(this._entityName, field);
-    put = (fieldName: string, field: Parameters<EntitiesResource['replaceField']>[2]) =>
+    create = (field: Parameters<EntitiesResource['addField']>[1]): ReturnType<EntitiesResource['addField']> => this._e.addField(this._entityName, field);
+    put = (fieldName: string, field: Parameters<EntitiesResource['replaceField']>[2]): ReturnType<EntitiesResource['replaceField']> =>
         this._e.replaceField(this._entityName, fieldName, field);
-    patch = (fieldName: string, update: Parameters<EntitiesResource['updateField']>[2]) =>
+    patch = (fieldName: string, update: Parameters<EntitiesResource['updateField']>[2]): ReturnType<EntitiesResource['updateField']> =>
         this._e.updateField(this._entityName, fieldName, update);
-    delete = (fieldName: string) => this._e.deleteField(this._entityName, fieldName);
-    // Sub-resource for a field's state transitions, addressed by (from, to).
+    delete = (fieldName: string): ReturnType<EntitiesResource['deleteField']> => this._e.deleteField(this._entityName, fieldName);
+    // Sub-resource for a field's state transitions, addressed by its name (`<from>-><to>`).
     transitions = (fieldName: string): ContractFieldTransitions =>
         new ContractFieldTransitions(this._e, this._entityName, fieldName);
 }
@@ -107,12 +112,12 @@ class ContractEntities {
     constructor(client: FetchClient) {
         this._e = new EntitiesResource(client);
     }
-    list = (...args: Parameters<EntitiesResource['list']>) => this._e.list(...args);
-    get = (...args: Parameters<EntitiesResource['get']>) => this._e.get(...args);
-    create = (...args: Parameters<EntitiesResource['create']>) => this._e.create(...args);
-    put = (...args: Parameters<EntitiesResource['replace']>) => this._e.replace(...args);
-    patch = (...args: Parameters<EntitiesResource['update']>) => this._e.update(...args);
-    delete = (...args: Parameters<EntitiesResource['delete']>) => this._e.delete(...args);
+    list = (...args: Parameters<EntitiesResource['list']>): ReturnType<EntitiesResource['list']> => this._e.list(...args);
+    get = (...args: Parameters<EntitiesResource['get']>): ReturnType<EntitiesResource['get']> => this._e.get(...args);
+    create = (...args: Parameters<EntitiesResource['create']>): ReturnType<EntitiesResource['create']> => this._e.create(...args);
+    put = (...args: Parameters<EntitiesResource['replace']>): ReturnType<EntitiesResource['replace']> => this._e.replace(...args);
+    patch = (...args: Parameters<EntitiesResource['update']>): ReturnType<EntitiesResource['update']> => this._e.update(...args);
+    delete = (...args: Parameters<EntitiesResource['delete']>): ReturnType<EntitiesResource['delete']> => this._e.delete(...args);
     // Sub-resource for fields-of-an-entity. Built per-call so consumers
     // can write `client.contract.entities.fields('orders').create({...})`.
     fields = (entityName: string): ContractEntityFields => new ContractEntityFields(this._e, entityName);
@@ -145,7 +150,6 @@ export class ContractNamespace {
     readonly schemas: SchemasResource;
     readonly constraints: ConstraintsResource;
     readonly events: ContractEventsResource;
-    readonly processModel: ProcessModelResource;
     // The contract roots, hoisted onto the contract namespace itself. There is no
     // `client.contract.runtime`: there is no `runtime:` section for it to mirror.
     readonly llm: ContractAgentRoots['llm'];
@@ -153,12 +157,19 @@ export class ContractNamespace {
     readonly channels: ContractAgentRoots['channels'];
     readonly mcpServers: ContractAgentRoots['mcpServers'];
     readonly timezone: ContractAgentRoots['timezone'];
-    readonly batch: BatchResource;
-    readonly skills: SkillsResource;
+    readonly labels: ContractAgentRoots['labels'];
+    /** `POST /contract/batch`: up to 50 operations, answered whole — or waiting for approval (`202`). */
+    readonly batch: (request: BatchRequest) => Promise<BatchResult>;
+    /** The caller's draft: what granular writes edit, and only publishing moves the contract. */
+    readonly drafts: DraftsResource;
+    /** Every publication of the contract; one that waits for approval is approved, rejected or withdrawn here. */
+    readonly publications: PublicationsResource;
     readonly actions: ContractActionsResource;
     readonly flows: ContractFlowsResource;
     /** Conversational contract authoring (conversation + staged changesets). */
     readonly assistant: AssistantResource;
+    /** The tenant's API keys (ADR-0151 D3). */
+    readonly apiKeys: ApiKeysResource;
 
     constructor(client: FetchClient) {
         this.spec = new ContractSpec(client);
@@ -170,17 +181,19 @@ export class ContractNamespace {
         this.schemas = new SchemasResource(client);
         this.constraints = new ConstraintsResource(client);
         this.events = new ContractEventsResource(client);
-        this.processModel = new ProcessModelResource(client);
         const roots = new ContractAgentRoots(client);
         this.llm = roots.llm;
         this.treatment = roots.treatment;
         this.channels = roots.channels;
         this.mcpServers = roots.mcpServers;
         this.timezone = roots.timezone;
-        this.batch = new BatchResource(client);
-        this.skills = new SkillsResource(client);
+        this.labels = roots.labels;
+        this.batch = batchOf(client);
+        this.drafts = new DraftsResource(client);
+        this.publications = new PublicationsResource(client);
         this.actions = new ContractActionsResource(client);
         this.flows = new ContractFlowsResource(client);
         this.assistant = new AssistantResource(client);
+        this.apiKeys = new ApiKeysResource(client);
     }
 }

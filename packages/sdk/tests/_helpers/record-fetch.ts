@@ -24,7 +24,9 @@ export function makeMockFetch(): MockFetch {
         .mockResolvedValue({
             ok: true,
             status: 200,
-            json: () => Promise.resolve({ success: true, data: {} }),
+            // `spec_hash` and `base` so a snapshot read routes like any other: the SDK refuses a
+            // snapshot that reports either missing, and this body answers every route.
+            json: () => Promise.resolve({ success: true, data: {}, spec_hash: '5a'.repeat(32), base: '5b'.repeat(32) }),
             headers: new Headers({ 'content-type': 'application/json' }),
         } as Response);
 }
@@ -42,6 +44,7 @@ export function makeRecordingClient(overrides?: Partial<ZarelOptions>): {
     const zarel = new Zarel({
         runtimeToken: 'rt-token',
         contractToken: 'ct-token',
+        mcpToken: 'mcp-token',
         runtimeBaseUrl: RUNTIME_BASE,
         contractBaseUrl: CONTRACT_BASE,
         maxRetries: 0,

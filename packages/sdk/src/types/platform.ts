@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
-import type { EventSubscriptionCreateBodyPayload } from '../generated';
+import type { EventDeliveryPayload, EventSubscriptionCreateBodyPayload, EventSubscriptionPatchBodyPayload } from '../generated';
 
 // ── Roles ────────────────────────────────────────────────────────────────
 
@@ -20,22 +20,16 @@ export interface RoleAssignRequest {
  */
 export type EventSubscriptionInput = EventSubscriptionCreateBodyPayload;
 
-// `EventSubscriptionPatch` is deliberately NOT declared here. The operation has no accessor on
-// this client, so a type for it would be exported from no barrel and imported by nobody — a
-// speculative export. The payload alias exists in `generated/index.ts` for whoever adds the
-// accessor.
+export type EventSubscriptionPatch = EventSubscriptionPatchBodyPayload;
 
-export interface EventRecord {
-    id: string;
-    type: string;
-    source: string;
-    timestamp: string;
-    payload?: Record<string, unknown>;
-}
-
-export interface EventListResponse {
-    events: EventRecord[];
-}
+/**
+ * One webhook delivery (`GET /runtime/events/delivery`). DERIVED from the runtime API's OpenAPI
+ * document. It replaces a hand-written `EventRecord` (`type`, `source`, `timestamp`) and an
+ * `{events: [...]}` list the wire never sent: the route answers the bare array as the envelope's
+ * `data`, which the transport unwraps.
+ */
+export type EventDelivery = EventDeliveryPayload;
+export type EventDeliveryListResponse = EventDelivery[];
 
 export interface EventSubscription {
     id: number;

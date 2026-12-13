@@ -3,7 +3,8 @@
 // The resilience-headers + interceptor modules add ZERO
 // runtime dependencies and use no `as` cast at the parsing boundary. They import
 // only native globals + relative SDK files (the `import type { HttpMethod }` in
-// interceptors.ts is type-only / erased); the SDK's `dependencies` stay empty.
+// interceptors.ts is type-only / erased). That the SDK's `dependencies` stay
+// empty is `zero-runtime-deps.test.ts`'s.
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
@@ -45,12 +46,5 @@ describe('transport resilience modules are pure', () => {
     it('parseRetryAfter narrows the header with no `as` cast', () => {
         const code = stripComments(readFileSync(join(SRC, '_internal/retry-after.ts'), 'utf8'));
         expect(code).not.toMatch(/\bas\s+[A-Za-z]/);
-    });
-
-    it('keeps the SDK runtime dependencies empty', () => {
-        const pkg = JSON.parse(readFileSync(join(SRC, '..', 'package.json'), 'utf8')) as {
-            dependencies?: Record<string, string>;
-        };
-        expect(Object.keys(pkg.dependencies ?? {})).toHaveLength(0);
     });
 });

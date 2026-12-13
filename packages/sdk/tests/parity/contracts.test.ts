@@ -25,11 +25,11 @@ describe('SpecResource — spec surface', () => {
         const { resource, client } = makeClient();
         await resource.publish({
             files: { structural: 'name: x' },
-            mode: 'upsert',
+            replaces: { kind: 'only', only: ['entities'] },
         });
         expect(client.post).toHaveBeenCalledWith('/contract/spec/publish', {
             files: { structural: 'name: x' },
-            mode: 'upsert',
+            replaces: { kind: 'only', only: ['entities'] },
         }, { operationId: 'specPublish' });
     });
 
@@ -40,43 +40,54 @@ describe('SpecResource — spec surface', () => {
                 structural: 'name: x',
                 semanticByLocale: { en: 'entities:\n  tickets:\n    label: Tickets\n' },
             },
-            mode: 'upsert',
+            replaces: { kind: 'only', only: ['entities'] },
         });
         expect(client.post).toHaveBeenCalledWith('/contract/spec/publish', {
             files: {
                 structural: 'name: x',
                 semanticByLocale: { en: 'entities:\n  tickets:\n    label: Tickets\n' },
             },
-            mode: 'upsert',
+            replaces: { kind: 'only', only: ['entities'] },
         }, { operationId: 'specPublish' });
     });
 
     test('diff() POSTs to /contract/spec/diff', async () => {
         const { resource, client } = makeClient();
-        await resource.diff({ proposed_spec: 'name: x' });
-        expect(client.post).toHaveBeenCalledWith('/contract/spec/diff', { proposed_spec: 'name: x' }, { operationId: 'specDiff' });
+        await resource.diff({ proposed_spec: 'name: x', replaces: { kind: 'all' } });
+        expect(client.post).toHaveBeenCalledWith('/contract/spec/diff', { proposed_spec: 'name: x', replaces: { kind: 'all' } }, { operationId: 'specDiff' });
     });
 
-    test('apply() POSTs to /contract/spec/apply with gating', async () => {
+    test('apply() POSTs to /contract/spec/apply with the expected base', async () => {
         const { resource, client } = makeClient();
         await resource.apply({
             files: { structural: 'name: x' },
-            mode: 'replace',
-            expected_hash: 'v7',
-            gating: { reject_breaking_changes: true },
+            replaces: { kind: 'all' },
+            expected_base: '7a'.repeat(32),
         });
         expect(client.post).toHaveBeenCalledWith('/contract/spec/apply', {
             files: { structural: 'name: x' },
-            mode: 'replace',
-            expected_hash: 'v7',
-            gating: { reject_breaking_changes: true },
+            replaces: { kind: 'all' },
+            expected_base: '7a'.repeat(32),
         }, { operationId: 'specApply' });
     });
 
     test('snapshot() GETs /contract/spec/snapshot', async () => {
         const { resource, client } = makeClient();
+        client.get.mockResolvedValueOnce({ spec_hash: '7a'.repeat(32), base: '7b'.repeat(32) });
         await resource.snapshot();
         expect(client.get).toHaveBeenCalledWith('/contract/spec/snapshot', undefined, { operationId: 'specSnapshot' });
+    });
+
+    test('snapshot() refuses a body that reports no version, rather than derive one', async () => {
+        const { resource, client } = makeClient();
+        client.get.mockResolvedValueOnce({ contract_version: 7 });
+        await expect(resource.snapshot()).rejects.toThrow('returned no spec_hash');
+    });
+
+    test('snapshot() refuses a body that reports no base, rather than let a publication name none', async () => {
+        const { resource, client } = makeClient();
+        client.get.mockResolvedValueOnce({ contract_version: 7, spec_hash: '7a'.repeat(32) });
+        await expect(resource.snapshot()).rejects.toThrow('returned no base');
     });
 
     test('snapshot() GETs /contract/spec/snapshot and wraps the flat contract body', async () => {
@@ -86,6 +97,8 @@ describe('SpecResource — spec surface', () => {
         // `.data` here would erase entities/roles).
         const flatContract = {
             contract_version: 7,
+            spec_hash: '7a'.repeat(32),
+            base: '7b'.repeat(32),
             spec_version: '1.0',
             metadata: { name: 'support' },
             roles: [],
@@ -104,7 +117,10 @@ describe('SpecResource — spec surface', () => {
             tenant_name: 'support',
             spec_version: '1.0',
             contract_version: 7,
-            hash: 'v7',
+            // The server's version, carried through; the SDK derives none.
+            hash: '7a'.repeat(32),
+            // What a publication of an edit names, carried through as well.
+            base: '7b'.repeat(32),
             contract: flatContract,
         });
         // entities survive the wrap (the regression this test pins).

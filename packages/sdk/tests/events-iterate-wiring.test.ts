@@ -28,7 +28,7 @@ function harness(): Harness {
         opens += 1;
         path = p;
         handlers = h;
-        return { close: () => { closes += 1; } };
+        return { close: (): void => { closes += 1; } };
     };
     // Only `openEventStream` is exercised by iterate(); cast the partial via a
     // structural object the resource only calls that one method on.
@@ -48,7 +48,7 @@ const turn: RuntimeStreamEvent = {
         entity: 'conversation/turns',
         record_id: 's1#1',
         timestamp: '2026-06-18T00:00:00.000Z',
-        payload: { session_key: 's1', turn_number: 1, role: 'assistant' },
+        payload: { session_key: 's1', turn_number: 1, role: 'assistant', state: 'answered' },
     },
 };
 const flush = (): Promise<void> => new Promise((r) => setImmediate(r));

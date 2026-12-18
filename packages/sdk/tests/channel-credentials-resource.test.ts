@@ -31,19 +31,4 @@ describe('ChannelCredentialsResource', () => {
         await resourceOver(client).get('a/b');
         expect(client.get).toHaveBeenCalledWith('/runtime/channels/credentials/a%2Fb', undefined, { operationId: 'getChannelCredential' });
     });
-
-    it('put → PUT with the fields it was given, whatever the transport declares', async () => {
-        const client = createMockClient();
-        await resourceOver(client).put('support-bot', { bot_token: '1:t' });
-        expect(client.put).toHaveBeenCalledWith('/runtime/channels/credentials/support-bot', { bot_token: '1:t' }, { operationId: 'setChannelCredential' });
-        const meta = { access_token: 'EAAG', app_secret: 's', phone_number_id: '1055', verify_token: 'v' };
-        await resourceOver(client).put('wa', meta);
-        expect(client.put).toHaveBeenLastCalledWith('/runtime/channels/credentials/wa', meta, { operationId: 'setChannelCredential' });
-    });
-
-    it('delete → DELETE /runtime/channels/credentials/{channel_name}', async () => {
-        const client = createMockClient();
-        await resourceOver(client).delete('support-bot');
-        expect(client.del).toHaveBeenCalledWith('/runtime/channels/credentials/support-bot', { operationId: 'deleteChannelCredential' });
-    });
 });

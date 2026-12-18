@@ -27,14 +27,26 @@ export class ImportsResource {
     }
 }
 
+type WriteJobItem = NonNullable<WriteJob['result']>[number];
+
+/** A refused role assignment's principal and each role it did not grant with the refusing rule's code; nothing for any other item. */
+function refusedRolesOf(item: WriteJobItem): string {
+    const parts = [
+        ...(item.principal === undefined ? [] : [`principal ${item.principal}`]),
+        ...(item.refusals ?? []).map((refusal) => `role ${refusal.role_name}: ${refusal.reason}`),
+    ];
+    return parts.length === 0 ? '' : ` (${parts.join('; ')})`;
+}
+
 /**
  * What a settled snapshot import refused, one sentence per failed item: the item's place in the file, the
- * refusal's code and its fixed message (never a value). Empty exactly when the job `succeeded` and no item
+ * refusal's code and its fixed message (never a value), and for a refused role assignment whom it was for and
+ * each role it did not grant with the refusing rule's code. Empty exactly when the job `succeeded` and no item
  * failed — a refused role assignment is reported by its item, and the job goes on.
  */
 export function snapshotImportRefusals(job: WriteJob): string[] {
     const refused = (job.result ?? []).filter((item) => item.status === 'failed')
-        .map((item) => `item ${item.index}: ${item.error_code ?? 'refused'}${item.error === undefined ? '' : ` — ${item.error}`}`);
+        .map((item) => `item ${item.index}: ${item.error_code ?? 'refused'}${item.error === undefined ? '' : ` — ${item.error}`}${refusedRolesOf(item)}`);
     if (job.state === 'failed' && refused.length === 0) return [`the job failed: ${job.failure_code ?? 'write_job_failed'}`];
     return refused;
 }

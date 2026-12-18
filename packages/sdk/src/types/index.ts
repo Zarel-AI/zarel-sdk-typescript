@@ -98,9 +98,12 @@ export type {
     FlowEventListResponse,
     FlowEventResponse,
     FlowCallback,
+    FlowCallbackStatus,
     FlowCallbackListResponse,
     FlowCallbackResolution,
+    FlowCallbackResolveResponse,
     FlowCallbackResponse,
+    SettledFlowCallback,
 } from './flows';
 
 export type {

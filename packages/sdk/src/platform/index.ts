@@ -20,6 +20,7 @@ import type {
     CreateTenantRequest,
     CreateTenantResponse,
     IssuedPlatformKey,
+    LendLlmServiceRequest,
     LifecycleIntakeRequest,
     LifecycleIntakeResponse,
     ListTenantsRequest,
@@ -41,6 +42,8 @@ import type {
 const tenantPath = (tenantName: string): string => `/platform/tenants/${encodeURIComponent(tenantName)}`;
 const copyGrantPath = (source: string, grantee: string, scope: CopyScope): string =>
     `${tenantPath(source)}/copy-grants/${encodeURIComponent(grantee)}/${scope}`;
+const lentLlmServicePath = (tenantName: string, serviceName: string): string =>
+    `${tenantPath(tenantName)}/lent/llm-services/${encodeURIComponent(serviceName)}`;
 
 /** `client.platform.tenants` — a tenant's lifecycle. */
 export class PlatformTenantsResource {
@@ -63,6 +66,19 @@ export class PlatformTenantsResource {
     /** Set the tenant up as the platform's birth principal while it is born: publish the contract, then import the data. */
     async birthSetup(tenantName: string, body: BirthSetupRequest): Promise<BirthSetupResponse> {
         return await this.client.post(`${tenantPath(tenantName)}/birth-setup`, body, { operationId: 'platformBirthSetup' });
+    }
+
+    /**
+     * Lend a tenant the caller's tenant created an LLM service, its `use` grants and its credential (FR-007). A set:
+     * sent again, it converges. Not bounded to the tenant's birth.
+     */
+    async lendLlmService(tenantName: string, serviceName: string, body: LendLlmServiceRequest): Promise<void> {
+        await this.client.put(lentLlmServicePath(tenantName, serviceName), body, { operationId: 'platformLendLlmService' });
+    }
+
+    /** Withdraw what `lendLlmService` lent: the credential, then the service and its grants. */
+    async withdrawLlmService(tenantName: string, serviceName: string): Promise<void> {
+        await this.client.del(lentLlmServicePath(tenantName, serviceName), { operationId: 'platformWithdrawLlmService' });
     }
 
     /** The source tenant's explicit grant that `grantee` may copy its contract or its data. Idempotent. */

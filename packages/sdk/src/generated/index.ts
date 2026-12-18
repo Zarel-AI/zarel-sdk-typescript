@@ -278,6 +278,8 @@ export type FlowInstancePayload = RuntimeSchema<'FlowInstance'>;
 export type FlowEventPayload = RuntimeSchema<'FlowEvent'>;
 export type FlowEventKindPayload = RuntimeSchema<'FlowEventKind'>;
 export type FlowCallbackPayload = RuntimeSchema<'FlowCallback'>;
+export type SettledFlowCallbackPayload = RuntimeSchema<'SettledFlowCallback'>;
+export type FlowCallbackStatusPayload = RuntimeSchema<'FlowCallbackStatus'>;
 export type EventDeliveryPayload = RuntimeSchema<'EventDelivery'>;
 export type HealthPayload = RuntimeSchema<'Health'>;
 

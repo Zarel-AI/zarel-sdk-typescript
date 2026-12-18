@@ -33,6 +33,7 @@ import { ImportsResource } from '../resources/imports';
 import { FlowsResource } from '../resources/flows';
 import { LlmServicesResource } from '../resources/llm-services';
 import { LlmCredentialsResource } from '../resources/llm-credentials';
+import { CredentialsResource } from '../resources/credentials';
 import { EmbeddingCredentialsResource } from '../resources/embedding-credentials';
 import { McpCredentialsResource } from '../resources/mcp-credentials';
 import { McpConnectionsResource } from '../resources/mcp-connections';
@@ -290,6 +291,8 @@ export class RuntimeNamespace {
     readonly jobs: WriteJobsResource;
     readonly llm: RuntimeLlm;
     readonly embeddings: RuntimeEmbeddings;
+    /** The credential catalogue: every credential the contract needs, and what a write of each takes. */
+    readonly credentials: CredentialsResource;
     readonly mcpServers: RuntimeMcpServers;
     readonly identity: RuntimeIdentity;
     readonly traces: TracesResource;
@@ -336,6 +339,7 @@ export class RuntimeNamespace {
         this.jobs = new WriteJobsResource(client);
         this.llm = new RuntimeLlm(client);
         this.embeddings = new RuntimeEmbeddings(client);
+        this.credentials = new CredentialsResource(client);
         this.mcpServers = new RuntimeMcpServers(client);
         this.identity = new RuntimeIdentity(client);
         this.traces = new TracesResource(client);

@@ -896,8 +896,8 @@ export interface paths {
          * Replace the grant on `system`
          * @description Idempotent. The role's system actions — `view_traces`, `read_checkpoints`, … —
          *     each optionally bounded by `when`. `public` may hold any of them except
-         *     `assign_record_owner`, `import_tenant_data`, `issue_credential_codes` and `erase_subject`
-         *     (400 `pseudo_role_refused`),
+         *     `assign_record_owner`, `import_tenant_data`, `issue_credential_codes`, `erase_subject` and
+         *     `answer_flow_callbacks` (400 `pseudo_role_refused`),
          *     which is how a tenant publishes evidence a third party checks with no account.
          *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the
          *     owner-role envelope; 403 `owner_role_protected` when it names an owner-seeded
@@ -1680,7 +1680,7 @@ export interface paths {
         /**
          * Delete an MCP server registration
          * @description A SOFT delete OF THE REGISTRATION AND ITS ALLOW-LISTED TOOLS: the tools are deleted with it, so they are no longer listed and do not come back attached to the namespace if it is re-registered without re-declaring them. The namespace can be re-registered afterwards — `POST` resurrects the tombstone.
-         *     Refused with 409 `declaration_has_live_dependents` while the tenant still stores a credential for the namespace (`PUT /runtime/mcp/credentials/{namespace}`): delete the credential first, so a token never outlives the declaration it was bound to.
+         *     Refused with 409 `declaration_has_live_dependents` while the tenant still stores a credential for the namespace (`PUT /runtime/credentials/mcp_server/{namespace}`): delete the credential first, so a token never outlives the declaration it was bound to.
          */
         delete: operations["deleteMcpServer"];
         options?: never;
@@ -1876,6 +1876,7 @@ export interface paths {
         /**
          * Delete a field
          * @description Refused with 400 when the contract it would leave still names the field — the entity's `display_field` or `default_sort`, a referencing field's `display_field`, an expression — in the words a publish of that contract would refuse it with.
+         *     Refused with 409 `declaration_has_live_dependents` while a live record still holds a value under the field (move or delete the values first), as the removal of an entity with live records is.
          */
         delete: operations["deleteEntityField"];
         options?: never;
@@ -2179,8 +2180,10 @@ export interface paths {
          *     signature — needs `update` of the section of that decision, and waits for that section's approvers like any
          *     change to it. A change refused is a 403 naming the section.
          *
-         *     The canonical locale (`en`) must validate atomically;
-         *     other locales fail soft with warnings. `expected_base` is the `base`
+         *     Every locale's sidecar must validate atomically, and every key it
+         *     names must be one the contract declares: an invalid sidecar, or a key
+         *     the contract does not declare, refuses the publication (422).
+         *     `expected_base` is the `base`
          *     the snapshot or a preview (`POST /contract/spec/diff`) reported: one
          *     token over the version of the contract the edit was made against, its
          *     labels and every row a document declares (a tenant's presentation, an
@@ -3097,7 +3100,7 @@ export interface components {
             version?: number;
         };
         PublishWarning: {
-            /** @description Which finding it is, e.g. `orphan_reference`. */
+            /** @description Which finding it is, e.g. `locale_coverage_low`. */
             code: string;
             /** @description What it is about. */
             resource: string;
@@ -4286,6 +4289,11 @@ export interface components {
          */
         ContractSectionName: "metadata" | "entities" | "roles" | "actions" | "schemas" | "capabilities" | "flows" | "constraints" | "events" | "schedules" | "llm" | "embeddings" | "payments" | "treatment" | "channels" | "channels/credentials" | "api_keys" | "mcp_servers" | "quotas" | "timezone" | "identity" | "labels" | "authorization";
         /**
+         * @description Who produced a declaration (spec 20261216-200929-contract-provenance), and so what may write it, export it, show it to the model or keep it through a REPLACE: `tenant` its own, `capability` an installed capability's contribution, `platform` the tenant's owner envelope, `parent` one the tenant's parent lends, `derived` one derived from another declaration. A kind holds only some of them: an entity or a channel `tenant` or `capability`, a role `tenant`, `capability` or `platform`.
+         * @enum {string}
+         */
+        Producer: "tenant" | "capability" | "platform" | "parent" | "derived";
+        /**
          * @description One role, as every `/contract/roles*` route answers it — list, get, create, replace and patch all return this projection, with `i18n` populated on every verb.
          *
          *     `label` and `description` are not properties of a role here: they reach the wire in the `i18n` map below.
@@ -4293,10 +4301,8 @@ export interface components {
         RoleRecord: {
             tenant_name: string;
             name: string;
-            /** @description Whose declaration this is — `true` for a role the product owns. NOT authorable: the writer's identity sets it. A write body may echo it back — `RoleWrite` publishes it `readOnly` so read-modify-write need not strip it — and this route ignores it there. */
-            is_system: boolean;
-            /** @description Whether this is the tenant's owner role, the plan-seeded envelope. Never `true` unless `is_system`: a role a capability contributes is the product's and not the owner's, and nobody is assigned it. NOT authorable, and ignored in a write body as `is_system` is. */
-            is_owner: boolean;
+            /** @description Who produced this role: `tenant` for the tenant's own, `capability` for one a capability contributes (the product's, and nobody is assigned it), `platform` for the tenant's owner role, the plan-seeded envelope. NOT authorable: the writer's identity sets it. A write body may echo it back — `RoleWrite` publishes it `readOnly` so read-modify-write need not strip it — and this route ignores it there. */
+            producer: components["schemas"]["Producer"];
             i18n: components["schemas"]["LocalizedContent"];
             auto_assign: boolean;
             /** @description Whether a `flow` event effect may start a flow `as_role` this role. Set by a contract publish only; a `flow.start` naming a role whose stored value is `false` is refused. */
@@ -4354,7 +4360,7 @@ export interface components {
          * @description What may be granted on the `system` on-path — the runtime system actions.
          * @enum {string}
          */
-        ContractGrantActionSystem: "view_traces" | "view_flows" | "manage_credentials" | "manage_role_assignments" | "manage_webhooks" | "manage_plugins" | "manage_mcp_server" | "edit_persona" | "manage_ip_allowlist" | "manage_credit_topups" | "manage_sso" | "verify_channel_binding" | "assign_record_owner" | "import_tenant_data" | "read_checkpoints" | "read_coverage" | "issue_credential_codes" | "view_channel_directives" | "erase_subject" | "view_payment_issues" | "retry_payment_outcome" | "promote_contract";
+        ContractGrantActionSystem: "view_traces" | "view_flows" | "manage_credentials" | "manage_role_assignments" | "manage_webhooks" | "manage_plugins" | "manage_mcp_server" | "edit_persona" | "manage_ip_allowlist" | "manage_credit_topups" | "manage_sso" | "verify_channel_binding" | "assign_record_owner" | "import_tenant_data" | "read_checkpoints" | "read_coverage" | "issue_credential_codes" | "view_channel_directives" | "erase_subject" | "view_payment_issues" | "retry_payment_outcome" | "promote_contract" | "answer_flow_callbacks";
         /**
          * @description A system grant's condition (`conditions`): the provider allow-lists, the two condition
          *     keys scoped to system grants. A key outside the closed vocabulary is refused.
@@ -4391,6 +4397,7 @@ export interface components {
             view_payment_issues?: components["schemas"]["ContractGrantQualifiersSystem"];
             retry_payment_outcome?: components["schemas"]["ContractGrantQualifiersSystem"];
             promote_contract?: components["schemas"]["ContractGrantQualifiersSystem"];
+            answer_flow_callbacks?: components["schemas"]["ContractGrantQualifiersSystem"];
         };
         /** @description A role's grant on `system`, as the door answers it. */
         ContractGrantOnSystem: {
@@ -5205,7 +5212,7 @@ export interface components {
             /** @enum {string} */
             auth_type: "bearer" | "authorization_code" | "token_exchange";
             /**
-             * @description How an `authorization_code` server knows the runtime as a client (ADR-0152 D2): `metadata_document` (the client id is the tenant's client metadata document URL) or `pre_registered` (a client stored through `PUT /runtime/mcp/credentials/{namespace}`). Required on an `authorization_code` server and refused on any other, with 400.
+             * @description How an `authorization_code` server knows the runtime as a client (ADR-0152 D2): `metadata_document` (the client id is the tenant's client metadata document URL) or `pre_registered` (a client stored through `PUT /runtime/credentials/mcp_server/{namespace}`). Required on an `authorization_code` server and refused on any other, with 400.
              * @enum {string}
              */
             auth_registration?: "metadata_document" | "pre_registered";
@@ -5361,7 +5368,7 @@ export interface components {
         /**
          * @description `PUT` / `PATCH` body. Both verbs MERGE — an omitted field is left alone. NOTHING here accepts `null`; `DELETE` is how this surface retires a role.
          *
-         *     THE FIVE `readOnly` PROPERTIES ARE WHAT MAKES READ-MODIFY-WRITE WORK HERE. A role's own `GET` answers `is_system`, `is_owner`, `assumable`, `created_at` and `updated_at`, and no write here sets any of them (`assumable` is set by a contract publish), so refusing them would mean a caller has to strip five keys the server just sent. They are accepted and IGNORED — not compared against the stored role. Sending one changes nothing.
+         *     THE FOUR `readOnly` PROPERTIES ARE WHAT MAKES READ-MODIFY-WRITE WORK HERE. A role's own `GET` answers `producer`, `assumable`, `created_at` and `updated_at`, and no write here sets any of them (`assumable` is set by a contract publish), so refusing them would mean a caller has to strip four keys the server just sent. They are accepted and IGNORED — not compared against the stored role. Sending one changes nothing.
          *
          *     `i18n` IS NOT AMONG THEM, AND THAT IS DELIBERATE. The `GET` answers it too, but it is not stored on the role — it is joined in at read time from the contract's semantic labels. A body carrying it is a caller asking to rename the role, which is `label` in its modern spelling, so it is refused with the SAME sentence `label` gets. Ignoring it instead would make the answer to one intent depend on the spelling: 400 with a remediation for `{"label": …}`, 200 and a silent drop for `{"i18n": {"en": {"label": …}}}`. Read-modify-write costs one deleted key here, and the caller is told which one and why. At least one MUTABLE field is required: a body naming only the identity echo passes `minProperties: 1` and is refused, so the rule is stated as an `anyOf` beside it.
          */
@@ -5372,8 +5379,7 @@ export interface components {
             name?: string;
             auto_assign?: boolean;
             is_active?: boolean;
-            readonly is_system?: boolean;
-            readonly is_owner?: boolean;
+            readonly producer?: components["schemas"]["Producer"];
             readonly assumable?: boolean;
             /** Format: date-time */
             readonly created_at?: string;
@@ -5873,11 +5879,8 @@ export interface components {
             template_id: components["schemas"]["ContractKebabIdentifier"];
             version: number;
             body: string;
-            /**
-             * @description The category the provider files the template under. Required when the channel's transport requires it (its descriptor's `template_fields`); refused at publish otherwise.
-             * @enum {string}
-             */
-            category?: "utility" | "marketing" | "authentication";
+            /** @description The category the provider files the template under, a slug. Which values the channel's transport accepts is its descriptor's (`template_fields`). Publish refuses a missing required category, a value the transport does not accept and a category on a transport that takes none. */
+            category?: components["schemas"]["ContractKebabIdentifier"];
             /** @description Optional, and `[]` when omitted. */
             variables?: {
                 name: string;
@@ -5936,13 +5939,13 @@ export interface components {
             fields: components["schemas"]["ContractEntityField"][];
         };
         /**
-         * @description One entity in the LIST. `record_count` is a live count, not a cached one, and `is_system` says whose declaration this is — `true` for a capability contribution, `false` for the tenant's own. A tenant operator who cannot see that reads a product-owned entity as their own and learns otherwise only from a write that is declined.
+         * @description One entity in the LIST. `record_count` is a live count, not a cached one, and `producer` says who produced the declaration — `capability` for a capability contribution, `tenant` for the tenant's own. A tenant operator who cannot see that reads a product-owned entity as their own and learns otherwise only from a write that is refused.
          *     `fields` is the entity's schema, a read of the contract's `entities` section, so it is PRESENT only when the caller holds `entities:read` — the grant `getEntity` and the field routes ask — and ABSENT, never empty, when it does not. `record_count` is PRESENT only when the caller holds `list` on the entity, since a count enumerates and `list` and `read` are distinct powers, and ABSENT for a caller that may only create or read one record. The rest of the item is answered to every caller the entity is listed to.
          */
         ContractEntitySummary: {
             name: string;
             label: string;
-            is_system: boolean;
+            producer: components["schemas"]["Producer"];
             record_count?: number;
             fields?: components["schemas"]["ContractEntityFieldRef"][];
         };
@@ -5954,7 +5957,7 @@ export interface components {
         ContractEntityDetail: {
             name: string;
             label: string;
-            is_system: boolean;
+            producer: components["schemas"]["Producer"];
             description?: string;
             fields: components["schemas"]["ContractEntityField"][];
         };
@@ -6046,6 +6049,13 @@ export interface components {
             key: components["schemas"]["ContractFieldName"];
             /** Format: uri */
             source: string;
+        };
+        /** @description `entities[].records`: the one writer of the entity's records (FR-008), and whether it holds at most one live record (FR-009), refused by the database whoever writes. `writer` absent is `grants`; `capability` is stated only by the capability that contributes an entity, never here. That `sync` is stated exactly beside `writer: sync`, and what each writer refuses, is answered at publish. */
+        ContractEntityRecords: {
+            /** @enum {string} */
+            writer?: "grants" | "data_file" | "sync";
+            single?: boolean;
+            sync?: components["schemas"]["ContractEntitySync"];
         };
         /**
          * @description A FIELD NAME, and every reference to one. Same construction and same reason as `ContractEntityName`: a field name is at most 32 characters, as is every `display_field`, on an entity and on a reference field.
@@ -6208,10 +6218,8 @@ export interface components {
             data_subject?: boolean;
             /** @description The required `reference` field binding each record of this entity to its data subject (ADR-0153). `null` clears it. That it names such a field is answered at publish. Refused beside `data_subject: true`: a data subject's records are their own subjects, a cross-field rule this flat body does not state. */
             subject_field?: null | components["schemas"]["ContractFieldName"];
-            /** @description This entity mirrors an external system, and only the sync door writes it (ADR-0152 D6). What it may not also declare is answered at publish. `null` clears it. */
-            sync?: null | components["schemas"]["ContractEntitySync"];
-            /** @description The tenant's data file owns this entity's rows: a restore writes each row to what the file states, and no role may hold `create`, `update` or `delete` on it. What it may not also declare is answered at publish. */
-            seed_owned?: boolean;
+            /** @description Who writes this entity's records and whether it holds one: `null` is the default, written by grants, many records. What its writer refuses is answered at publish. */
+            records?: null | components["schemas"]["ContractEntityRecords"];
         };
         /**
          * @description `PUT /contract/entities/{entity_name}`. Same closed key set as the patch body, and EVERY mutable field is REQUIRED — a body that omits one is refused with 400 naming it.
@@ -6241,10 +6249,8 @@ export interface components {
             data_subject: boolean;
             /** @description The required `reference` field binding each record of this entity to its data subject (ADR-0153). `null` clears it. That it names such a field is answered at publish. Refused beside `data_subject: true`: a data subject's records are their own subjects, a cross-field rule this flat body does not state. */
             subject_field: null | components["schemas"]["ContractFieldName"];
-            /** @description This entity mirrors an external system, and only the sync door writes it (ADR-0152 D6). What it may not also declare is answered at publish. `null` clears it. */
-            sync: null | components["schemas"]["ContractEntitySync"];
-            /** @description The tenant's data file owns this entity's rows: a restore writes each row to what the file states, and no role may hold `create`, `update` or `delete` on it. What it may not also declare is answered at publish. */
-            seed_owned: boolean;
+            /** @description Who writes this entity's records and whether it holds one, the whole block: `null` is the default, written by grants, many records. What its writer refuses is answered at publish. */
+            records: null | components["schemas"]["ContractEntityRecords"];
         };
         /**
          * @description `PATCH /contract/entities/{entity_name}`. The same closed key set as the replace body, with nothing required: an ABSENT key leaves its field untouched and an explicit `null` clears it. That is the entire difference between the two verbs.
@@ -6273,11 +6279,9 @@ export interface components {
             data_subject?: boolean;
             /** @description The required `reference` field binding each record of this entity to its data subject (ADR-0153). `null` clears it. That it names such a field is answered at publish. Refused beside `data_subject: true`: a data subject's records are their own subjects, a cross-field rule this flat body does not state. */
             subject_field?: null | components["schemas"]["ContractFieldName"];
-            /** @description This entity mirrors an external system, and only the sync door writes it (ADR-0152 D6). What it may not also declare is answered at publish. `null` clears it. */
-            sync?: null | components["schemas"]["ContractEntitySync"];
-            /** @description The tenant's data file owns this entity's rows: a restore writes each row to what the file states, and no role may hold `create`, `update` or `delete` on it. What it may not also declare is answered at publish. */
-            seed_owned?: boolean;
-        } & (unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown);
+            /** @description Who writes this entity's records and whether it holds one, the whole block: `null` is the default, written by grants, many records. What its writer refuses is answered at publish. */
+            records?: null | components["schemas"]["ContractEntityRecords"];
+        } & (unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown);
         /** @description How a computed field is derived. `strategy` is `write` when omitted (the value is computed when the record is written and stored), and `cache` is `true` when omitted. A key this block does not declare is accepted and dropped: the field is stored as the authoring schema parsed it. A computed field is never required: `compute` beside `is_required: true` is refused with 400, a rule on a sibling this block cannot state. */
         ContractFieldCompute: {
             expression: string;
@@ -19494,6 +19498,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     patchEntityField: {
@@ -21061,7 +21066,7 @@ export interface operations {
                         outcome: "published" | "unchanged";
                         /**
                          * @description What the publication observed and did not refuse, as the import found it: a
-                         *     contract-linter finding, an orphan reference or low locale coverage.
+                         *     contract-linter finding or low locale coverage.
                          */
                         warnings?: components["schemas"]["PublishWarning"][];
                         /**
@@ -21130,7 +21135,7 @@ export interface operations {
                         applied_replaces: components["schemas"]["ImportReplaces"];
                         /**
                          * @description What the publication observed and did not refuse, as the import found it: a
-                         *     contract-linter finding, an orphan reference or low locale coverage.
+                         *     contract-linter finding or low locale coverage.
                          */
                         warnings?: components["schemas"]["PublishWarning"][];
                         stripped_grants: components["schemas"]["StrippedGrant"][];

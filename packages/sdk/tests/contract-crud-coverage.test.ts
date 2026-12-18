@@ -51,7 +51,7 @@ function zarel(f: MockFetch): Zarel {
  */
 const ENTITY_REPLACE = {
     display_field: null, semantic_triggers: null, tool_hints: null, checks: null, default_sort: null,
-    data_subject: false, subject_field: null, sync: null, seed_owned: false,
+    data_subject: false, subject_field: null, records: null,
 };
 const FIELD_REPLACE = {
     is_required: false, default_value: null, config: null, options: null, references: null,

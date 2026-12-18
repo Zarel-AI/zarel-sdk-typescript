@@ -17,7 +17,6 @@ const INLINED = inlinedAtBuild.map((name) => new RegExp(`^${name}(/|$)`));
 export default defineConfig({
     entry: ['src/tenant-host.ts', 'src/webhook-signature.ts'],
     format: ['cjs'],
-    dts: { resolve: INLINED },
     noExternal: INLINED,
     tsconfig: 'tsconfig.build.json',
     clean: false,

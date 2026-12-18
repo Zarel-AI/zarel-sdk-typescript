@@ -53,10 +53,21 @@ export type { ConversationAsked, ConversationSettled, ConversationSettledAnswer,
 // Channel-ops DTOs + resource.
 export { ChannelsResource } from './resources/channels';
 export {
+    CredentialsResource,
+    type CredentialSlot,
+    type CredentialBodyField,
+    type CredentialKind,
+    type CredentialWriteShapes,
+    type CredentialBodyOf,
+    type CredentialOf,
+} from './resources/credentials';
+export {
+    PaymentCredentialsResource,
     PaymentDirectivesResource,
     PaymentEventsResource,
     RuntimePayments,
     type NormalizedPaymentEvent,
+    type PaymentCredentialMetadata,
     type PaymentEventAdmission,
     type PaymentClaimableDirective,
     type PaymentDirectiveClaim,
@@ -181,9 +192,12 @@ export type {
     FlowEventListResponse,
     FlowEventResponse,
     FlowCallback,
+    FlowCallbackStatus,
     FlowCallbackListResponse,
     FlowCallbackResolution,
+    FlowCallbackResolveResponse,
     FlowCallbackResponse,
+    SettledFlowCallback,
 } from './types/flows';
 
 export type {

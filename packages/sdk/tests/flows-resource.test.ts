@@ -64,6 +64,19 @@ describe('FlowsResource', () => {
         expect(client.get).toHaveBeenCalledWith('/runtime/flows/callbacks', undefined, { operationId: 'listFlowCallbacks' });
     });
 
+    it('narrows GET /runtime/flows/callbacks to one run and one status on the wire', async () => {
+        const client = createMockClient();
+        const resource = new FlowsResource(client as unknown as FetchClient);
+
+        await resource.listCallbacks({ flowInstanceId: '00000000-0000-4000-8000-000000000008', status: 'pending' });
+
+        expect(client.get).toHaveBeenCalledWith(
+            '/runtime/flows/callbacks',
+            { flow_instance_id: '00000000-0000-4000-8000-000000000008', status: 'pending' },
+            { operationId: 'listFlowCallbacks' },
+        );
+    });
+
     it('calls GET /runtime/flows/callbacks/:id, encoded', async () => {
         const client = createMockClient();
         const resource = new FlowsResource(client as unknown as FetchClient);

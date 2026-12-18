@@ -1,6 +1,6 @@
 {
     "name": "@zarel-ai/sdk",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "description": "TypeScript SDK for Zarel, a platform for building AI agents",
     "license": "MIT",
     "author": {
@@ -92,7 +92,7 @@
     },
     "scripts": {
         "prepack": "npm run build",
-        "build": "rm -rf dist && tsc && tsup",
+        "build": "rm -rf dist && tsc && tsup && dts-bundle-generator --config dts-bundle-generator.config.cjs",
         "pretest": "node ../../scripts/ensure-built.mjs",
         "test": "jest"
     },
@@ -101,6 +101,7 @@
         "@types/jest": "^30.0.0",
         "@types/node": "^24.19.4",
         "@zarel-ai/wire": "*",
+        "dts-bundle-generator": "9.5.1",
         "jest": "^30.2.0",
         "ts-jest": "^29.1.2",
         "tsup": "9.0.0",

@@ -28,7 +28,7 @@ export interface ChannelDirectiveTemplate {
     readonly locale_source: ChannelTemplateLocaleSource;
     /** The provider's approval of THAT locale's template. */
     readonly approval: ChannelTemplateApproval;
-    readonly category?: 'utility' | 'marketing' | 'authentication';
+    readonly category?: string;
     readonly parameters: ReadonlyArray<{ readonly name: string; readonly value: string }>;
 }
 
@@ -47,7 +47,7 @@ export interface ChannelTemplateState {
     readonly template_id: string;
     readonly version: number;
     readonly variables: ReadonlyArray<{ readonly name: string; readonly example?: string }>;
-    readonly category?: 'utility' | 'marketing' | 'authentication';
+    readonly category?: string;
     readonly locales: ReadonlyArray<ChannelTemplateLocaleState>;
 }
 

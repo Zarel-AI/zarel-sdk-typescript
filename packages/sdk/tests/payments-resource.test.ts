@@ -2,7 +2,7 @@
 // Copyright 2026 Nicolas Moreno
 import { describe, it, expect, jest } from '@jest/globals';
 import type { FetchClient } from '../src/_internal/fetch-client';
-import { PaymentDirectivesResource, PaymentEventsResource, RuntimePayments } from '../src/resources/payments';
+import { PaymentCredentialsResource, PaymentDirectivesResource, PaymentEventsResource, RuntimePayments } from '../src/resources/payments';
 import { RUNTIME_OPERATIONS } from '../src/generated/unwrap-map';
 
 function resourceWith(post: jest.Mock): PaymentDirectivesResource {
@@ -72,6 +72,32 @@ describe('PaymentDirectivesResource discovery (the claimable read and the livene
         captured!.onEvent({ event: 'payment.directive_created', data: '{"directive_id":"d2"}' });
         captured!.onEvent({ event: 'payment.directive_created', data: 'not json' });
         expect(seen).toEqual(['d1', 'd2']);
+    });
+});
+
+describe('PaymentCredentialsResource (the four verbs every credential has)', () => {
+    const client = (): { get: jest.Mock; put: jest.Mock; del: jest.Mock } => ({
+        get: jest.fn(async (..._args: unknown[]) => ({})),
+        put: jest.fn(async (..._args: unknown[]) => ({})),
+        del: jest.fn(async (..._args: unknown[]) => undefined),
+    });
+
+    it('lists the masked credentials', async () => {
+        const c = client();
+        await new PaymentCredentialsResource(c as unknown as FetchClient).list();
+        expect(c.get).toHaveBeenCalledWith('/runtime/payments/credentials', undefined, { operationId: 'listPaymentCredentials' });
+    });
+
+    it('reads one service\'s masked credential, its name encoded', async () => {
+        const c = client();
+        await new PaymentCredentialsResource(c as unknown as FetchClient).get('cards/eu');
+        expect(c.get).toHaveBeenCalledWith('/runtime/payments/credentials/cards%2Feu', undefined, { operationId: 'getPaymentCredential' });
+    });
+
+    it('every verb names an operation the published document holds', () => {
+        for (const id of ['listPaymentCredentials', 'getPaymentCredential']) {
+            expect(Object.keys(RUNTIME_OPERATIONS)).toContain(id);
+        }
     });
 });
 

@@ -13,8 +13,6 @@
 import type { FetchClient } from '../_internal/fetch-client';
 import type { LocaleOptions } from '../types/locale';
 
-// The LLM providers the Zarel API supports (gemini, anthropic, openai, bedrock).
-export type LlmServiceProvider = 'anthropic' | 'bedrock' | 'gemini' | 'openai';
 export type LlmServiceScope = 'runtime' | 'contract';
 
 export interface LlmService {
@@ -27,7 +25,8 @@ export interface LlmService {
     label: string;
     /** The service's description in the request's locale; absent when the contract declares none. */
     description?: string;
-    provider: LlmServiceProvider;
+    /** The provider's id in the deployment's LLM registry: a slug the deployment installs, never a closed list. */
+    provider: string;
     model: string;
     priority: number;
     position: number;

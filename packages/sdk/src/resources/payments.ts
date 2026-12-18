@@ -25,25 +25,32 @@ export type NormalizedPaymentEvent = components['schemas']['NormalizedPaymentEve
 /** What the runtime recorded for an event, and whether it answers an earlier delivery. */
 export type PaymentEventAdmission = components['schemas']['PaymentEventAdmission'];
 
-/** What a payments service's provider credential is written with: the provider account's API key and its webhook signing secret. */
-export type PaymentCredentialInput = components['schemas']['PaymentCredentialWriteBody'];
+/** A payments service's credential as it is read back: masked, its API key's last four characters, never a secret. */
+export type PaymentCredentialMetadata = components['schemas']['PaymentCredential'];
 
 /**
  * The tenant's payment provider credentials, one per declared `payments.services[]` entry. Write-only: the runtime
- * forwards both secrets to edge-custody, which seals them, and keeps neither. Authorization: the
- * `manage_credentials` runtime system action; an unauthorized caller gets a 404 (never a 403).
+ * forwards both secrets to edge-custody, which seals them, and keeps neither; `list` / `get` answer them masked.
+ * Authorization: the `manage_credentials` runtime system action; an unauthorized caller gets a 404 (never a 403)
+ * and an empty list.
  */
 export class PaymentCredentialsResource {
     constructor(private readonly client: FetchClient) {}
 
-    /** Store / replace the credential of a DECLARED service (its name in `payments.services[]`, not its provider). */
-    async put(service: string, input: PaymentCredentialInput): Promise<unknown> {
-        return await this.client.put<unknown>(
+    /** Masked metadata for every declared service with a stored credential. */
+    async list(): Promise<PaymentCredentialMetadata[]> {
+        return await this.client.get<PaymentCredentialMetadata[]>('/runtime/payments/credentials', undefined, { operationId: 'listPaymentCredentials' });
+    }
+
+    /** Masked metadata for one declared service's credential. 404 if not authorized / not configured. */
+    async get(service: string): Promise<PaymentCredentialMetadata> {
+        return await this.client.get<PaymentCredentialMetadata>(
             `/runtime/payments/credentials/${encodeURIComponent(service)}`,
-            { api_key: input.api_key, webhook_signing_secret: input.webhook_signing_secret },
-            { operationId: 'setPaymentCredential' },
+            undefined,
+            { operationId: 'getPaymentCredential' },
         );
     }
+
 }
 
 /**

@@ -44,7 +44,8 @@ describe('namespace surface', () => {
         expect(typeof zarel.runtime.events.deliveries.list).toBe('function');
         expect(typeof zarel.runtime.roles.assignments.list).toBe('function');
         expect(typeof zarel.runtime.llm.services.list).toBe('function');
-        expect(typeof zarel.runtime.llm.credentials.put).toBe('function');
+        expect(typeof zarel.runtime.llm.credentials.list).toBe('function');
+        expect(typeof zarel.runtime.credentials.put).toBe('function');
         expect(typeof zarel.runtime.imports.snapshot).toBe('function');
         expect(typeof zarel.runtime.traces.get).toBe('function');
         expect(typeof zarel.runtime.actions.dispatch).toBe('function');

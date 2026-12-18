@@ -134,29 +134,17 @@ export interface OwnerInvitationResponse {
     readonly issued: true;
 }
 
-// A tenant set up as the platform's birth principal while it is born: the contract, if any, is
-// published (`upsert`) with the LLM services, if any, declared in it, then the credentials, if any, written, then the
-// data, if any, imported (`restore`). platform-api answers what the tenant's planes did, never a token and never a key.
+// A tenant set up as the platform's birth principal while it is born: the contract, shipped or read from a source, is
+// published (`upsert`), then the data, if any, imported (`restore`). platform-api answers what the tenant's planes did,
+// never a token. What the tenant's parent lends it is no part of a birth: `lendLlmService`.
 export type BirthSetupRequest =
-    // A contract the caller ships is published as it is: the platform ships its documents byte for byte, so no
-    // service is declared into one.
-    | ({ readonly contract: BirthSetupShippedContract; readonly source?: undefined; readonly services?: undefined } & BirthSetupContents)
-    // The published contract of a tenant the platform reads, in place of one the caller ships, with the services
-    // declared into it.
-    | ({ readonly source: BirthSetupSource; readonly contract?: undefined; readonly services?: ReadonlyArray<BirthSetupLlmService> } & BirthSetupContents)
-    // Spec 20261209-183323 — services, or credentials, alone: no contract and no data.
-    | {
-        readonly contract?: undefined;
-        readonly source?: undefined;
-        readonly data?: undefined;
-        readonly services?: ReadonlyArray<BirthSetupLlmService>;
-        readonly credentials?: ReadonlyArray<BirthSetupCredential>;
-    };
+    | ({ readonly contract: BirthSetupShippedContract; readonly source?: undefined } & BirthSetupContents)
+    // The published contract of a tenant the platform reads, in place of one the caller ships.
+    | ({ readonly source: BirthSetupSource; readonly contract?: undefined } & BirthSetupContents);
 
 interface BirthSetupContents {
     /** A snapshot import's `data`, judged by the contract sent or read; absent, nothing is imported. */
     readonly data?: Readonly<Record<string, unknown>>;
-    readonly credentials?: ReadonlyArray<BirthSetupCredential>;
 }
 
 interface BirthSetupShippedContract {
@@ -172,24 +160,16 @@ interface BirthSetupSource {
 }
 
 /**
- * Spec 20261209-183323 — an LLM service the tenant is born declaring, and the roles that may `use` it: platform-api
- * declares it in the contract it publishes (a source's, or one holding only these services), by name, over a service
- * of that name the source declares, and attests the document it composed. 1 to 8, each a distinct name.
+ * Spec 20261216-200929-contract-provenance (FR-007) — an LLM service a parent lends the tenant it created: the service, the
+ * tenant's roles granted `use` on it, and its credential. The tenant uses it under those grants and can change none of it;
+ * a copy of the tenant carries none of it.
  */
-export interface BirthSetupLlmService {
-    readonly name: string;
+export interface LendLlmServiceRequest {
     readonly provider: string;
     readonly model: string;
     readonly priority: number;
     readonly use_roles: ReadonlyArray<string>;
-}
-
-/**
- * Spec 20261209-183323 — a credential the tenant is born holding: the body of a PUT on the named LLM service's
- * credential route, written under a birth token that attests it alone. 1 to 8, each for a distinct service.
- */
-export interface BirthSetupCredential {
-    readonly service: string;
+    /** The credential route's body for the provider (`{ apiKey }`, …): sent to the tenant only, never kept or answered. */
     readonly credential: Readonly<Record<string, unknown>>;
 }
 
@@ -197,8 +177,6 @@ export interface BirthSetupResponse {
     readonly tenant_name: string;
     /** The tenant and published version the contract was read at, or `null` when the caller shipped it, or none. */
     readonly source: { readonly tenant: string; readonly version: number } | null;
-    /** Spec 20261209-183323: the services whose credential was written, in the order shipped. Names, never a key. */
-    readonly credentials_written: readonly string[];
     /** `null` when no `data` was shipped. `errors` holds one entry per failed item (a refused role assignment, a refused record). */
     readonly import: {
         readonly item_count: number;

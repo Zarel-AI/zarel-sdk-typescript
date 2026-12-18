@@ -1,6 +1,108 @@
 # Changelog — `@zarel-ai/sdk`
 
-## 0.8.0 — unreleased
+## 0.9.0 — unreleased
+
+MINOR, AND BREAKING: before 1.0 a minor is what carries a break, and `^0.8.0` does not take it.
+
+### Changed (breaking) — every credential is written through one door
+
+`client.runtime.credentials.put(kind, name, body)` and `.delete(kind, name)` (`PUT` / `DELETE
+/runtime/credentials/{kind}/{name}`, `setCredential` / `deleteCredential`) write a credential of every kind. The body is
+the credential as the slot's `fields` name it, sent as is (an LLM or embedding service's `baseURL`, as the wire spells it),
+so a client that renders the catalogue writes a kind it has never heard of. It is typed per kind: `CredentialKind`,
+`CredentialBodyOf<K>`, `CredentialOf<K>` and `CredentialWriteShapes` are exported.
+
+The six per-kind writers are gone, with the routes they called: `put` and `delete` of `runtime.llm.credentials`,
+`runtime.embeddings.credentials`, `runtime.mcpServers.credentials`, `runtime.identity.upstreamCredentials`,
+`runtime.channelCredentials` and `runtime.payments.credentials`, and their input types (`LlmCredentialPutInput`,
+`LlmApiKeyCredentialInput`, `LlmAwsCredentialInput`, `EmbeddingCredentialPutInput`, `EmbeddingApiKeyCredentialInput`,
+`EmbeddingAwsCredentialInput`, `McpCredentialPutInput`, `IdentityUpstreamCredentialPutInput`, `ChannelCredentialPutInput`,
+`PaymentCredentialInput`). Each kind's `list()` and `get()` stay. Migrate `runtime.llm.credentials.put(name, { apiKey,
+baseUrl })` to `runtime.credentials.put('llm_service', name, { apiKey, baseURL })`, and likewise per kind.
+
+### Changed — answering a flow callback is a grant of its own, and its answer carries no run state
+
+`client.runtime.flows.callbacks.resolve()` (`FlowsResource.resolveCallback`, `PATCH /runtime/flows/callbacks/{id}`)
+now answers a `SettledFlowCallback`: every field of `FlowCallback` but `flow_state` (`FlowCallbackResolveResponse`;
+both exported). Read a callback's `flow_state` with `getCallback()` or `listCallbacks()`. The run's starter answers
+it as before; anyone else needs the new `answer_flow_callbacks` system action — the grant of the API key an external
+system answers an `event_request` with — and is refused `403 answer_flow_callbacks_required` without it. `view_flows`
+still reads callbacks and runs, and no longer answers them. `ContractGrantActionSystem` gains `answer_flow_callbacks`.
+
+### Added — the credential catalogue
+
+`client.runtime.credentials.list()` (`GET /runtime/credentials`, `listCredentialSlots`) answers one `CredentialSlot` per
+credential the tenant's published contract needs, of every kind (`llm_service`, `embedding_service`, `channel`,
+`payment_service`, `identity_upstream`, `mcp_server`), then one per stored credential whose declaration is gone. A slot
+carries the declaration (its provider, transport or MCP `auth`), the fields a write takes (`CredentialBodyField`: name,
+secret, optional) or the `set_refusal` code the write would answer, and the stored credential masked. A client that kept
+its own table of what each kind or transport takes reads it here instead.
+
+### Changed — a channel whose transport takes no credential is a `409`
+
+A write of such a channel's credential is refused `409 CHANNEL_TAKES_NO_CREDENTIAL` (it was
+`400 INVALID_CREDENTIAL`), the code the catalogue names for it.
+
+### Added — a payments service's credential is listed, read and removed
+
+`client.runtime.payments.credentials` offers `list()` and `get(service)`, as every other credential resource does
+(`listPaymentCredentials`, `getPaymentCredential`); it is written and removed through the credential door above.
+`PaymentCredentialsResource` and `PaymentCredentialMetadata` are exported from the root.
+
+### Changed — a channel's handshake token is a secret in the catalogue
+
+A transport's `verify_token` (WhatsApp's: the token Meta presents when it verifies the webhook address) is a secret: the
+credential catalogue (`runtime.credentials.list()`) lists that field of a `channel` slot with `secret: true`, where it was listed as a
+plain setting, so a client that renders the catalogue asks for it without showing it. It is sealed as before, and handed back to no
+read.
+
+### Added — flow callbacks filtered by run and status
+
+`client.runtime.flows.callbacks.list()` (`FlowsResource.listCallbacks`) takes `flowInstanceId` and `status`
+(`FlowCallbackStatus`, exported): the server narrows the read, so a run's page no longer fetches every callback of
+the tenant. A `flowInstanceId` that is not a UUID, or a status outside the vocabulary, is refused `400`.
+
+### Changed (breaking) — a declaration says who produced it: `producer`, not `is_system` and `is_owner`
+
+An entity of the list and the detail, and a role, answer `producer` (`Producer`: `tenant`, `capability`, `platform`, `parent` or
+`derived`) in place of `is_system` and `is_owner`. A write body that echoed `is_system` or `is_owner` back sends none; the role's read-only
+members are `producer`, `assumable`, `created_at` and `updated_at`. A contract's `entities[].records` names the one writer of the
+entity's records and whether it holds at most one record (`ContractEntityRecords`).
+
+### Changed (breaking) — a provider and a template category are slugs the deployment installs, not closed lists
+
+`LlmServiceProvider` is gone, `LlmService.provider` is a `string`, and so is the `category` of `ChannelDirectiveTemplate` and
+`ChannelTemplateState` (it was `'utility' | 'marketing' | 'authentication'`). Which provider or category a contract may name is
+what the deployment installs, and a publish judges it.
+
+### Changed (breaking) — a birth sets up no service and no credential: `lendLlmService`
+
+`BirthSetupRequest` takes a contract (shipped or read from a `source`) and `data`. `services`, `credentials`, `BirthSetupLlmService`,
+`BirthSetupCredential` and `BirthSetupResponse.credentials_written` are gone. A tenant's parent lends it an LLM service with
+`client.platform.tenants.lendLlmService(tenant, service, LendLlmServiceRequest)` (the service, the roles that may `use` it and its
+credential; sent again, it converges) and takes it back with `withdrawLlmService`.
+
+### Changed (breaking) — an identity upstream's registration is its client id and secret
+
+The registration written through the credential door, `runtime.credentials.put('identity_upstream', name, { client_id, client_secret })`,
+takes `client_id` as well as `client_secret`, and the masked metadata answers `client_id`, which is public. `McpCredentialMetadata.client_id` is the client id of a person-run server's
+registration, or `null` for a tenant-run server's bearer token.
+
+### Changed — a publish refuses a locale sidecar that names what the contract does not declare
+
+Every locale's sidecar must validate atomically and name only what the contract declares; an invalid one refuses the publish (`422`)
+where a locale other than the canonical one used to fail soft with a warning.
+
+### Changed — a refused role assignment in a snapshot import says whom it was for
+
+`snapshotImportRefusals` names the item's `principal` and each role it did not grant with the refusing rule's code
+(`WriteJob` result items carry `principal` and `refusals`).
+
+### Added — the sign-in opens in the person's language and theme
+
+`IdentityClient.authorizationRequest` takes `uiLocales` (`ui_locales`) and `theme` (`light`, `dark` or `system`).
+
+## 0.8.0 — 2026-12-13
 
 MINOR, AND BREAKING: before 1.0 a minor is what carries a break, and `^0.7.0` does not take it.
 

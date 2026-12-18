@@ -85,6 +85,10 @@ export interface AuthorizationRequestOptions {
     readonly loginHint?: string;
     /** Which view the sign-in page opens on. */
     readonly view?: string;
+    /** The person's languages, preferred first (`ui_locales`): the sign-in pages open in the first they have. */
+    readonly uiLocales?: string;
+    /** The theme the application is in (`theme`): the sign-in pages open in it. */
+    readonly theme?: 'light' | 'dark' | 'system';
 }
 
 /** An authorization request: where to send the person, and what the caller must keep for the exchange. */
@@ -135,6 +139,8 @@ export class IdentityClient {
         if (options.prompt !== undefined) url.searchParams.set('prompt', options.prompt);
         if (options.loginHint !== undefined) url.searchParams.set('login_hint', options.loginHint);
         if (options.view !== undefined) url.searchParams.set('view', options.view);
+        if (options.uiLocales !== undefined) url.searchParams.set('ui_locales', options.uiLocales);
+        if (options.theme !== undefined) url.searchParams.set('theme', options.theme);
         return { url: url.href, state, nonce, verifier };
     }
 

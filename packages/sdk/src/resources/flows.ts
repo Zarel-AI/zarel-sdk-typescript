@@ -4,7 +4,9 @@ import { type FetchClient, localeQueryOrUndefined } from '../_internal/fetch-cli
 import type {
     FlowCallbackListResponse,
     FlowCallbackResolution,
+    FlowCallbackResolveResponse,
     FlowCallbackResponse,
+    FlowCallbackStatus,
     FlowEventListResponse,
     FlowEventResponse,
     FlowInstanceListResponse,
@@ -68,10 +70,17 @@ export class FlowsResource {
             : await this.client.get<FlowEventResponse>(path, undefined, { operationId: 'getFlowEvent' });
     }
 
-    /** The tenant's flow callbacks — a suspended run's resumption points. */
-    async listCallbacks(options?: LocaleOptions): Promise<FlowCallbackListResponse> {
-        const q = localeQueryOrUndefined(options);
-        return q
+    /**
+     * The tenant's flow callbacks — a suspended run's resumption points, newest first. Pass
+     * `flowInstanceId` for one run's callbacks and `status` for those in one state: the server
+     * narrows the read, so a run's page fetches only its own.
+     */
+    async listCallbacks(options?: LocaleOptions & { flowInstanceId?: string; status?: FlowCallbackStatus }): Promise<FlowCallbackListResponse> {
+        const q: Record<string, string> = {};
+        if (options?.locale) q.locale = options.locale;
+        if (options?.flowInstanceId) q.flow_instance_id = options.flowInstanceId;
+        if (options?.status) q.status = options.status;
+        return Object.keys(q).length > 0
             ? await this.client.get<FlowCallbackListResponse>('/runtime/flows/callbacks', q, { operationId: 'listFlowCallbacks' })
             : await this.client.get<FlowCallbackListResponse>('/runtime/flows/callbacks', undefined, { operationId: 'listFlowCallbacks' });
     }
@@ -90,13 +99,15 @@ export class FlowsResource {
      * `{action: 'fail', reason?}`. Answers the resolved callback.
      *
      * REQUIRES A TOKEN: a token-less PATCH is refused `401`, so an external worker
-     * resolving a callback must authenticate like any other caller.
+     * resolving a callback must authenticate like any other caller. The run's starter
+     * may answer it; anyone else needs the `answer_flow_callbacks` system action
+     * (`403 answer_flow_callbacks_required` without it), which reads nothing.
      *
-     * The response is the canonical envelope carrying the resolved `FlowCallback`;
-     * the transport unwraps it, so this returns the `FlowCallback` itself.
+     * The response is the canonical envelope carrying the resolved `SettledFlowCallback`
+     * (no `flow_state`); the transport unwraps it, so this returns it itself.
      */
-    async resolveCallback(callbackId: string, resolution: FlowCallbackResolution): Promise<FlowCallbackResponse> {
-        return await this.client.patch<FlowCallbackResponse>(
+    async resolveCallback(callbackId: string, resolution: FlowCallbackResolution): Promise<FlowCallbackResolveResponse> {
+        return await this.client.patch<FlowCallbackResolveResponse>(
             `/runtime/flows/callbacks/${encodeURIComponent(callbackId)}`,
             resolution,
             { operationId: 'resolveFlowCallback' },

@@ -3,8 +3,8 @@
 /**
  * LLM credential management resource.
  *
- * Write-only on `apiKey`: `put` accepts plaintext but no read endpoint EVER
- * returns it. `get` / `list` return only metadata (`credential_masked` is the
+ * Write-only on `apiKey`: `runtime.credentials.put(kind, name, body)` (kind `llm_service`) accepts
+ * plaintext but no read endpoint EVER returns it. `get` / `list` return only metadata (`credential_masked` is the
  * fingerprint wrapped in dots; never the plaintext).
  *
  * Authorization: every method requires the tenant-wide `manage_credentials`
@@ -36,7 +36,7 @@ export interface LlmCredentialListEntry {
     /** The declared provider, or `null` for a credential no declaration names. */
     provider: string | null;
     /**
-     * The code `put` would be refused with before its body is read, or `null` when it would not:
+     * The code a write through the credential door would be refused with before its body is read, or `null` when it would not:
      * `PROVIDER_NOT_ALLOWED` (outside the grant's provider bounds), `PROVIDER_NOT_SUPPORTED` (a
      * provider this deployment no longer registers) or `UNKNOWN_LLM_SERVICE` (no declaration).
      */
@@ -51,30 +51,6 @@ export interface LlmCredentialListEntry {
 export type LlmCredentialsListResponse = LlmCredentialListEntry[];
 
 export type LlmCredentialResponse = LlmCredentialMetadata;
-
-/** apiKey providers (gemini, openai, anthropic). */
-export interface LlmApiKeyCredentialInput {
-    /** Plaintext API key. Sent over TLS, encrypted server-side, never echoed. */
-    apiKey: string;
-    /** Optional base URL override (self-hosted endpoints). The wire field is `baseURL`; this
-     *  accessor renames it, which is the one place the two spellings meet. */
-    baseUrl?: string;
-}
-
-/** Amazon Bedrock — static AWS credentials. */
-export interface LlmAwsCredentialInput {
-    accessKeyId: string;
-    secretAccessKey: string;
-    region: string;
-    sessionToken?: string;
-}
-
-/**
- * A UNION of the two credential shapes: an api-key credential, or static AWS credentials for a
- * `bedrock` service. It matches `EmbeddingCredentialPutInput`, which carries the same two
- * arms.
- */
-export type LlmCredentialPutInput = LlmApiKeyCredentialInput | LlmAwsCredentialInput;
 
 export class LlmCredentialsResource {
     constructor(private readonly client: FetchClient) {}
@@ -96,38 +72,4 @@ export class LlmCredentialsResource {
         );
     }
 
-    /** Set / replace the credential. Idempotent UPSERT. `null` when a retry of this request under its `Idempotency-Key` finds the credential the first attempt set already removed. */
-    async put(serviceName: string, input: LlmCredentialPutInput): Promise<LlmCredentialResponse | null> {
-        // SPREAD, not a hand-built literal — the same shape the embedding twin uses. Naming the
-        // keys here would silently drop every arm but one, and the server schema refuses a key it
-        // does not declare with a 400, so forwarding exactly what the caller passed is the only
-        // way this accessor and that schema can agree.
-        const body: Record<string, unknown> = { ...input };
-        if ('baseUrl' in input) {
-            // THE DELETE IS UNCONDITIONAL, the assignment is not. `put(name, { apiKey, baseUrl:
-            // opts.baseUrl })` with an undefined `opts.baseUrl` leaves the KEY present after the
-            // spread, and the server refuses `baseUrl` as an unrecognized key. `FetchClient`
-            // happening to `JSON.stringify` the body, which drops undefined values, would hide
-            // that — a coincidence this accessor should not depend on, and one that a `null`
-            // instead of an `undefined` does not save.
-            delete body.baseUrl;
-            if (input.baseUrl !== undefined) body.baseURL = input.baseUrl;
-        }
-        return await this.client.put<LlmCredentialResponse | null>(
-            `/runtime/llm/credentials/${encodeURIComponent(serviceName)}`,
-            body,
-            { operationId: 'setLlmCredential' },
-        );
-    }
-
-    /**
-     * Remove the credential. Returns 409 `CREDENTIAL_IN_USE` if any active
-     * session is pinned to the service — close those sessions first.
-     */
-    async delete(serviceName: string): Promise<void> {
-        await this.client.del(
-            `/runtime/llm/credentials/${encodeURIComponent(serviceName)}`,
-            { operationId: 'deleteLlmCredential' },
-        );
-    }
 }

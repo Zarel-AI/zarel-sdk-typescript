@@ -52,10 +52,11 @@ describe('runtime.mcpServers.connections', () => {
     });
 });
 
-describe('runtime.mcpServers.credentials.put', () => {
-    it('stores a person-run server\'s client, not only a bearer token', async () => {
+describe('runtime.credentials.put of an MCP server', () => {
+    it('stores a person-run server\'s client, not only a bearer token, through the credential door', async () => {
         const fetchFn = answering({ namespace: 'crm' });
-        await zarelWith(fetchFn).runtime.mcpServers.credentials.put('crm', { client_id: 'id', client_secret: 'sec', issuer: 'https://as.example' });
+        await zarelWith(fetchFn).runtime.credentials.put('mcp_server', 'crm', { client_id: 'id', client_secret: 'sec', issuer: 'https://as.example' });
+        expect(call(fetchFn).url).toMatch(/\/runtime\/credentials\/mcp_server\/crm$/);
         expect(call(fetchFn).body).toEqual({ client_id: 'id', client_secret: 'sec', issuer: 'https://as.example' });
     });
 });

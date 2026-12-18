@@ -44,8 +44,8 @@ export type SpecReplaces =
  * structural YAML (entities, fields, roles, policies, transitions, guards,
  * flows — names/types/policies only). `semanticByLocale` carries the
  * per-locale `.i18n.<locale>.yaml` content as a record keyed by locale code
- * (e.g. `{ en: '...', es: '...' }`). The canonical locale (`en`) must
- * validate atomically; other locales fail soft with warnings.
+ * (e.g. `{ en: '...', es: '...' }`). Every locale must validate atomically
+ * and name only what the contract declares, or the publish is refused.
  *
  * A single-plane `{yaml: string}` body is not accepted. Send un-split YAML
  * as `files: { structural: yaml }` with no semantic siblings.

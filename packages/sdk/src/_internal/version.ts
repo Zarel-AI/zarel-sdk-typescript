@@ -4,7 +4,7 @@
 // `package.json` by a drift-guard test —
 // a runtime `import` of package.json is avoided so nothing third-party / JSON
 // enters the runtime graph (zero-runtime-deps invariant).
-export const SDK_VERSION = '0.8.0';
+export const SDK_VERSION = '0.9.0';
 
 /** Sent as the `User-Agent` header on every request (Node-effective; browsers
  *  drop it — `User-Agent` is a forbidden header name in `fetch`). */

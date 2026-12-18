@@ -38,28 +38,9 @@ describe('EmbeddingCredentialsResource', () => {
         expect(client.get).toHaveBeenCalledWith('/runtime/embedding-credentials/archival', {}, { operationId: 'getEmbeddingCredential' });
     });
 
-    it('put apiKey → maps baseUrl to baseURL on the wire', async () => {
-        const client = createMockClient();
-        await new EmbeddingCredentialsResource(client as unknown as FetchClient).put('semantic', { apiKey: 'sk', baseUrl: 'https://x' });
-        expect(client.put).toHaveBeenCalledWith('/runtime/embedding-credentials/semantic', { apiKey: 'sk', baseURL: 'https://x' }, { operationId: 'setEmbeddingCredential' });
-    });
-
-    it('put AWS shape → passes it through under the declared service name', async () => {
-        const client = createMockClient();
-        const aws = { accessKeyId: 'AKIA', secretAccessKey: 'sk', region: 'us-east-1' };
-        await new EmbeddingCredentialsResource(client as unknown as FetchClient).put('cold_storage', aws);
-        expect(client.put).toHaveBeenCalledWith('/runtime/embedding-credentials/cold_storage', aws, { operationId: 'setEmbeddingCredential' });
-    });
-
     it('a service name that needs escaping is encoded, not interpolated raw', async () => {
         const client = createMockClient();
         await new EmbeddingCredentialsResource(client as unknown as FetchClient).get('a/b');
         expect(client.get).toHaveBeenCalledWith('/runtime/embedding-credentials/a%2Fb', {}, { operationId: 'getEmbeddingCredential' });
-    });
-
-    it('delete → DELETE /runtime/embedding-credentials/{service_name}', async () => {
-        const client = createMockClient();
-        await new EmbeddingCredentialsResource(client as unknown as FetchClient).delete('semantic');
-        expect(client.del).toHaveBeenCalledWith('/runtime/embedding-credentials/semantic', { operationId: 'deleteEmbeddingCredential' });
     });
 });

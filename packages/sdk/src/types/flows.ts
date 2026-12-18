@@ -12,9 +12,11 @@
 import type {
     FlowCallbackPayload,
     FlowCallbackResolveBodyPayload,
+    FlowCallbackStatusPayload,
     FlowEventKindPayload,
     FlowEventPayload,
     FlowInstancePayload,
+    SettledFlowCallbackPayload,
 } from '../generated';
 
 /** A flow run, as the route sends it. */
@@ -36,8 +38,17 @@ export type FlowEvent = FlowEventPayload;
  */
 export type FlowEventKind = FlowEventKindPayload;
 
-/** A suspended flow's resumption point, resolved under a runtime token. */
+/** A suspended flow's resumption point, resolved under a runtime token, with the run's state as the reads publish it. */
 export type FlowCallback = FlowCallbackPayload;
+
+/**
+ * A callback as its resolution answers it: every field of {@link FlowCallback} but the run's
+ * `flow_state`, which answering does not read.
+ */
+export type SettledFlowCallback = SettledFlowCallbackPayload;
+
+/** Where a callback stands, as the list filters by it. */
+export type FlowCallbackStatus = FlowCallbackStatusPayload;
 
 /**
  * The body `PATCH /runtime/flows/callbacks/{id}` accepts — a CLOSED, enumerable pair, which is
@@ -57,3 +68,4 @@ export type FlowEventListResponse = FlowEvent[];
 export type FlowEventResponse = FlowEvent;
 export type FlowCallbackListResponse = FlowCallback[];
 export type FlowCallbackResponse = FlowCallback;
+export type FlowCallbackResolveResponse = SettledFlowCallback;

@@ -35,6 +35,18 @@ describe('the identity client', () => {
         const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(request.verifier));
         expect(url.searchParams.get('code_challenge')).toBe(Buffer.from(digest).toString('base64url'));
         expect(url.searchParams.has('login_hint')).toBe(false);
+        // Neither the language nor the theme is invented: the provider then reads the browser's.
+        expect(url.searchParams.has('ui_locales')).toBe(false);
+        expect(url.searchParams.has('theme')).toBe(false);
+    });
+
+    it('carries the language and the theme the application is in, so the sign-in pages open in them', async () => {
+        const request = await client(transport({ status: 200 }).fetch).authorizationRequest({
+            redirectUri: 'https://acme.zarel.local/callback', resources: ['https://a'], uiLocales: 'es', theme: 'dark',
+        });
+        const url = new URL(request.url);
+        expect(url.searchParams.get('ui_locales')).toBe('es');
+        expect(url.searchParams.get('theme')).toBe('dark');
     });
 
     it('exchanges a code, omitting credentials, and reads the tokens', async () => {

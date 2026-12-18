@@ -19,7 +19,16 @@ export { SystemResource } from './system';
 export { RolesResource } from './roles';
 // LLM services, LLM and embedding credentials, conversation sessions.
 export { LlmServicesResource } from './llm-services';
-export type { LlmService, LlmServicesListResponse, LlmServiceResponse, LlmServiceProvider, LlmServiceScope, LlmServiceQuery } from './llm-services';
+export type { LlmService, LlmServicesListResponse, LlmServiceResponse, LlmServiceScope, LlmServiceQuery } from './llm-services';
+export {
+    CredentialsResource,
+    type CredentialSlot,
+    type CredentialBodyField,
+    type CredentialKind,
+    type CredentialWriteShapes,
+    type CredentialBodyOf,
+    type CredentialOf,
+} from './credentials';
 export { LlmCredentialsResource } from './llm-credentials';
 export type {
     LlmCredentialMetadata,
@@ -28,21 +37,15 @@ export type {
     LlmCredentialResponse,
     // BOTH ARMS, mirroring the embedding block below. The union alone leaves a caller unable
     // to name the shape they are building.
-    LlmApiKeyCredentialInput,
-    LlmAwsCredentialInput,
-    LlmCredentialPutInput,
 } from './llm-credentials';
 export { EmbeddingCredentialsResource } from './embedding-credentials';
 export type {
     EmbeddingCredentialMetadata,
     EmbeddingCredentialsListResponse,
     EmbeddingCredentialResponse,
-    EmbeddingCredentialPutInput,
-    EmbeddingApiKeyCredentialInput,
-    EmbeddingAwsCredentialInput,
 } from './embedding-credentials';
 export { ChannelCredentialsResource } from './channel-credentials';
-export type { ChannelCredentialMetadata, ChannelCredentialPutInput } from './channel-credentials';
+export type { ChannelCredentialMetadata } from './channel-credentials';
 export { McpCredentialsResource } from './mcp-credentials';
 export { McpConnectionsResource } from './mcp-connections';
 export type { McpConnection, McpConnectionStart, McpConnectionCallbackInput } from './mcp-connections';
@@ -51,13 +54,11 @@ export type {
     IdentityUpstreamCredentialMetadata,
     IdentityUpstreamCredentialsListResponse,
     IdentityUpstreamCredentialResponse,
-    IdentityUpstreamCredentialPutInput,
 } from './identity-upstream-credentials';
 export type {
     McpCredentialMetadata,
     McpCredentialsListResponse,
     McpCredentialResponse,
-    McpCredentialPutInput,
 } from './mcp-credentials';
 export { ConversationSessionsResource } from './conversation-sessions';
 export type { ConversationSessionCreateInput, ConversationSessionResponse, ConversationSessionEnvelope, ConversationScope } from './conversation-sessions';

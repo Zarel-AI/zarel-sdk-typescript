@@ -42,14 +42,14 @@ export type PlatformResourceKind = typeof PLATFORM_RESOURCE_KINDS[number];
 /**
  * Engine-public-surface, decision 2 — what a client bounds of the owner envelope. The ENGINE owns the owner-bootstrap
  * template and composes the tenant's owner contract (and its role labels) from it and these bounds; a client ships no
- * contract. A provider list absent is no bound: that credential grant stays unconditioned.
+ * contract. A provider list absent is no bound: that credential grant names no provider.
  */
 export interface OwnerBounds {
-    /** The LLM providers the owner's `manage_credentials` may name. */
+    /** The LLM providers the owner's `update` on `credentials/llm_service` may name. */
     readonly llm_providers?: ReadonlyArray<string>;
     /** The embedding providers it may name. */
     readonly embedding_providers?: ReadonlyArray<string>;
-    /** Whether the owner holds `manage_webhooks`. */
+    /** Whether the owner holds `update` on `events/subscriptions`. */
     readonly webhooks_enabled: boolean;
 }
 
@@ -65,14 +65,15 @@ export interface OwnerSeedResponse {
     readonly envelope: {
         readonly added: number;
         readonly removed: number;
-        /** ADR-0102 S5b-a: same grant identity, different conditions (bounds-only plan change). */
+        /** ADR-0102 S5b-a: same grant identity, different `providers` (bounds-only plan change). */
         readonly updated: number;
         readonly unchanged: number;
     };
     readonly stripped_grants: ReadonlyArray<{
         readonly role: string;
-        readonly kind: 'section' | 'system';
-        readonly target: string | null;
+        readonly kind: 'section' | 'runtime';
+        /** Section name for kind='section'; the runtime resource's path for kind='runtime'. */
+        readonly target: string;
         readonly action: string;
         readonly reason: 'envelope_exceeded' | 'owner_role_protected';
     }>;
@@ -136,7 +137,7 @@ export interface OwnerInvitationResponse {
 
 // A tenant set up as the platform's birth principal while it is born: the contract, shipped or read from a source, is
 // published (`upsert`), then the data, if any, imported (`restore`). platform-api answers what the tenant's planes did,
-// never a token. What the tenant's parent lends it is no part of a birth: `lendLlmService`.
+// never a token. What the tenant's parent lends it is no part of a birth: a `converge` states it.
 export type BirthSetupRequest =
     | ({ readonly contract: BirthSetupShippedContract; readonly source?: undefined } & BirthSetupContents)
     // The published contract of a tenant the platform reads, in place of one the caller ships.
@@ -159,20 +160,6 @@ interface BirthSetupSource {
     readonly data?: boolean;
 }
 
-/**
- * Spec 20261216-200929-contract-provenance (FR-007) — an LLM service a parent lends the tenant it created: the service, the
- * tenant's roles granted `use` on it, and its credential. The tenant uses it under those grants and can change none of it;
- * a copy of the tenant carries none of it.
- */
-export interface LendLlmServiceRequest {
-    readonly provider: string;
-    readonly model: string;
-    readonly priority: number;
-    readonly use_roles: ReadonlyArray<string>;
-    /** The credential route's body for the provider (`{ apiKey }`, …): sent to the tenant only, never kept or answered. */
-    readonly credential: Readonly<Record<string, unknown>>;
-}
-
 export interface BirthSetupResponse {
     readonly tenant_name: string;
     /** The tenant and published version the contract was read at, or `null` when the caller shipped it, or none. */
@@ -188,6 +175,30 @@ export interface BirthSetupResponse {
 
 // What a source tenant's grant lets its grantee copy.
 export type CopyScope = 'contract' | 'data';
+
+/** A custom domain of a tenant: where it stands, and the DNS records its owner publishes. */
+export interface TenantDomain {
+    readonly domain: string;
+    /** `active` is served; the others wait for the owner's proof, or for the certificate. */
+    readonly state: 'pending_proof' | 'pending_certificate' | 'active';
+    /** What the last check found in the way, or null. An `active` domain with one will stop being served unless it is solved. */
+    readonly problem:
+        | 'proof_missing'
+        | 'proof_unreadable'
+        | 'held_by_another_tenant'
+        | 'not_pointed_here'
+        | 'certificate_refused'
+        | 'certificates_not_configured'
+        | null;
+    readonly records: ReadonlyArray<{ readonly type: 'TXT' | 'CNAME'; readonly name: string; readonly value: string }>;
+    readonly certificate_expires_at: string | null;
+    readonly created_at: string;
+}
+
+export interface TenantDomainsResponse {
+    readonly tenant_name: string;
+    readonly domains: readonly TenantDomain[];
+}
 
 // Whether a tenant name can be provisioned. `false` for every name the platform holds,
 // without saying which kind of hold it is. Advisory: the create stays the authority.
@@ -317,6 +328,35 @@ export interface ReplayJobResponse {
 }
 
 /**
+ * An LLM service a tenant is lent by the tenant that created it: the lender declares a service of this name and
+ * provider itself, and the tenant uses it with the lender's own credential, which nothing here carries.
+ */
+export interface LentLlmService {
+    readonly name: string;
+    readonly provider: string;
+    readonly model: string;
+    readonly priority: number;
+    /** The tenant's roles granted `use` on the service. */
+    readonly use_roles: readonly string[];
+}
+
+/**
+ * What a `converge` states of a tenant, applied whole in one transaction or not at all: its limits, its owner's bounds and
+ * EVERY service it is lent. A loan it does not name is withdrawn, so a tenant lent nothing is sent `[]`. One whose name the
+ * tenant declares itself, or whose lender holds no credential for it yet, is left out, with the limits stated for it, and
+ * the rest applies. A loan left out for want of its lender's credential is made when the credential is written, by the
+ * platform stating this converge again: no caller converges again.
+ */
+export interface ConvergePayload {
+    readonly generation: number;
+    readonly resource_limits: ReadonlyArray<Readonly<Record<string, unknown>>>;
+    readonly owner_bounds: OwnerBounds;
+    /** The owner the bounds are written for: the tenant's owner in force when absent. */
+    readonly owner_user_name?: string;
+    readonly lent_llm_services: readonly LentLlmService[];
+}
+
+/**
  * ADR-0128 — durable tenant-lifecycle intake. The gateway posts the composed
  * op + payload; platform-api commits the write-ahead authority row and nudges the
  * drain, returning 202 (the drain executes it asynchronously).
@@ -324,7 +364,7 @@ export interface ReplayJobResponse {
 export interface LifecycleIntakeRequest {
     readonly tenant_name: string;
     readonly op: 'provision' | 'soft_delete' | 'converge';
-    /** Op-specific: provision = {owner_bounds, owner_user_name, owner_installation_subject?, first_api_keys?: FirstApiKey[], resource_limits}; soft_delete = {}; converge = {generation, resource_limits, owner_bounds, owner_user_name?}. */
+    /** Op-specific: provision = {owner_bounds, owner_user_name, owner_installation_subject?, first_api_keys?: FirstApiKey[], resource_limits}; soft_delete = {}; converge = {@link ConvergePayload}. */
     readonly payload: Record<string, unknown>;
 }
 

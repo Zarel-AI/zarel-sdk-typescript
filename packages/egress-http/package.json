@@ -1,6 +1,6 @@
 {
     "name": "@zarel-ai/egress-http",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "description": "An edge's HTTP client over the egress proxy: every call to a provider's API is tunnelled through the proxy that judges the address, a response of any status resolves, and a request that produced no response rejects.",
     "license": "MIT",
     "author": {

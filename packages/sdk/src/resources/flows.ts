@@ -100,8 +100,8 @@ export class FlowsResource {
      *
      * REQUIRES A TOKEN: a token-less PATCH is refused `401`, so an external worker
      * resolving a callback must authenticate like any other caller. The run's starter
-     * may answer it; anyone else needs the `answer_flow_callbacks` system action
-     * (`403 answer_flow_callbacks_required` without it), which reads nothing.
+     * may answer it; anyone else needs `answer` on `flows/instances` or on the run's flow
+     * (`403 grant_required` without it), which reads nothing.
      *
      * The response is the canonical envelope carrying the resolved `SettledFlowCallback`
      * (no `flow_state`); the transport unwraps it, so this returns it itself.

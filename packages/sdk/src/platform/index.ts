@@ -20,7 +20,6 @@ import type {
     CreateTenantRequest,
     CreateTenantResponse,
     IssuedPlatformKey,
-    LendLlmServiceRequest,
     LifecycleIntakeRequest,
     LifecycleIntakeResponse,
     ListTenantsRequest,
@@ -34,6 +33,8 @@ import type {
     ResourceLimitResponse,
     SetResourceLimitRequest,
     SetTenantStatusResponse,
+    TenantDomain,
+    TenantDomainsResponse,
     TenantListResponse,
     TenantNameAvailabilityResponse,
     TenantStatus,
@@ -42,8 +43,7 @@ import type {
 const tenantPath = (tenantName: string): string => `/platform/tenants/${encodeURIComponent(tenantName)}`;
 const copyGrantPath = (source: string, grantee: string, scope: CopyScope): string =>
     `${tenantPath(source)}/copy-grants/${encodeURIComponent(grantee)}/${scope}`;
-const lentLlmServicePath = (tenantName: string, serviceName: string): string =>
-    `${tenantPath(tenantName)}/lent/llm-services/${encodeURIComponent(serviceName)}`;
+const domainPath = (tenantName: string, domain: string): string => `${tenantPath(tenantName)}/domains/${encodeURIComponent(domain)}`;
 
 /** `client.platform.tenants` — a tenant's lifecycle. */
 export class PlatformTenantsResource {
@@ -68,19 +68,6 @@ export class PlatformTenantsResource {
         return await this.client.post(`${tenantPath(tenantName)}/birth-setup`, body, { operationId: 'platformBirthSetup' });
     }
 
-    /**
-     * Lend a tenant the caller's tenant created an LLM service, its `use` grants and its credential (FR-007). A set:
-     * sent again, it converges. Not bounded to the tenant's birth.
-     */
-    async lendLlmService(tenantName: string, serviceName: string, body: LendLlmServiceRequest): Promise<void> {
-        await this.client.put(lentLlmServicePath(tenantName, serviceName), body, { operationId: 'platformLendLlmService' });
-    }
-
-    /** Withdraw what `lendLlmService` lent: the credential, then the service and its grants. */
-    async withdrawLlmService(tenantName: string, serviceName: string): Promise<void> {
-        await this.client.del(lentLlmServicePath(tenantName, serviceName), { operationId: 'platformWithdrawLlmService' });
-    }
-
     /** The source tenant's explicit grant that `grantee` may copy its contract or its data. Idempotent. */
     async grantCopy(source: string, grantee: string, scope: CopyScope): Promise<void> {
         await this.client.put(copyGrantPath(source, grantee, scope), undefined, { operationId: 'platformGrantCopy' });
@@ -88,6 +75,21 @@ export class PlatformTenantsResource {
 
     async revokeCopy(source: string, grantee: string, scope: CopyScope): Promise<void> {
         await this.client.del(copyGrantPath(source, grantee, scope), { operationId: 'platformRevokeCopy' });
+    }
+
+    /** The tenant's custom domains: where each stands, and the DNS records its owner publishes. */
+    async listDomains(tenantName: string): Promise<TenantDomainsResponse> {
+        return await this.client.get(`${tenantPath(tenantName)}/domains`, undefined, { operationId: 'platformListTenantDomains' });
+    }
+
+    /** Claim a custom domain for the tenant. It is served once its owner publishes the records the answer carries. Idempotent. */
+    async addDomain(tenantName: string, domain: string): Promise<TenantDomain> {
+        return await this.client.put(domainPath(tenantName, domain), undefined, { operationId: 'platformAddTenantDomain' });
+    }
+
+    /** Stop serving the tenant at a custom domain. Idempotent. */
+    async removeDomain(tenantName: string, domain: string): Promise<void> {
+        await this.client.del(domainPath(tenantName, domain), { operationId: 'platformRemoveTenantDomain' });
     }
 
     /** End the tenant's birth window now, once its setup is done. Idempotent. */

@@ -145,7 +145,7 @@ runtime plane falls back to `https://api.zarel.ai/v1`.
 | `runtime.imports` | `snapshot` |
 | `runtime.traces` | `get`, `list`, `replay`, `bundle` |
 | `runtime.audit` | `list(log, params?)` — paginated, filterable listing of a privacy-preserving audit log (`log` ∈ `binding_violations` \| `topic_refusals`); returns a `PagePromise` (`await` → one page, `for await` → auto-paginate). `evidence(log, { from?, to? })` — download a signed tamper-evidence bundle (`.tar.gz`) for an event hash-chain (`log` ∈ `AUDIT_LOG_NAMES`: `state_machine` \| `flows` \| `channels` \| `confirmations` \| `approval_requests` \| `budgets`, the last being every turn a `hard` conversation ceiling refused) for offline `zarel verify`; optional inclusive `seq` range bounds a large log (over-cap → HTTP 413). `checkpoints(log, { from?, to?, limit?, cursor? })` — one page of the chain's published signed heads and their anchors, never an event (`read_checkpoints`, which a contract may grant to `public`: read it with a `Zarel.anonymous(...)` client). `coverage({ from, to })` — per audited table, the writes recorded in the window and how many a chain event of the same transaction attests (`read_coverage`). `AUDIT_LOG_NAMES` lists the chains |
-| `runtime.receipts` | `list(params?)` — the AUTHENTICATED caller's OWN governance receipts, normalized over the three audit signals (`refusal` \| `binding_violation` \| `validation_violation`); always scoped server-side to the token actor (no `view_traces`), returns a `PagePromise` (`await` → one page, `for await` → auto-paginate). Filter by `signal` / `trace_id` / `from` / `to`. Each receipt carries only a non-reversible proof (hash + masked value), never the raw value |
+| `runtime.receipts` | `list(params?)` — the AUTHENTICATED caller's OWN governance receipts, normalized over the three audit signals (`refusal` \| `binding_violation` \| `validation_violation`); always scoped server-side to the token actor (no grant on `audit/traces`), returns a `PagePromise` (`await` → one page, `for await` → auto-paginate). Filter by `signal` / `trace_id` / `from` / `to`. Each receipt carries only a non-reversible proof (hash + masked value), never the raw value |
 | `runtime.session` | `anonymous()` — open the tenant's anonymous session; needs no credential. `Zarel.anonymous(options)` is a client that opens it on its first request, reuses it, and renews it before it expires: what a reader with no account uses for what the tenant grants to `public` |
 | `runtime.registration` | `status()` — `{ open }`: whether the tenant lets people register themselves, the check its identity provider makes before registering anyone. Any principal may read it, the anonymous session included |
 | `runtime.system` | `health` |
@@ -159,7 +159,7 @@ runtime plane falls back to `https://api.zarel.ai/v1`.
 | `contract.entities` | `list`, `get`, `create`, `put`, `patch`, `delete`; `fields(name).{list, get, create, put, patch, delete}`; `fields(name).transitions(field).{list, get, create, put, patch, delete}` |
 | `contract.roles` | `list`, `get`, `create`, `put`, `update`, `delete` (`put` = wholesale replace, `update` = partial patch) |
 | `contract.flows` | `list`, `get`, `create`, `update`, `patch`, `delete`; `steps(name).{list, get, create, put, patch, delete}`; `onCompletion(name).{list, get, create, put, patch, delete}` — flow *definitions* (the `contract.flows` plane; runs live on `runtime.flows.instances`) |
-| `contract.authorization` | `list(role)`, `get(role, onPath)`, `create(role, grant)`, `put(role, onPath, actions, version)`, `patch(role, onPath, actions, version)`, `removeActions(role, onPath, actions, version)`, `del(role, onPath, version)`, `edit(role, onPath, decide)` — the WHOLE authorization surface, addressed by `(role, on-path)` regardless of family, the runtime system root included (`del('public', 'system', version)` stops publishing evidence to `public`). `ceiling.get()` — read-only owner/plan-envelope introspection |
+| `contract.authorization` | `list(role)`, `get(role, onPath)`, `create(role, grant)`, `put(role, onPath, actions, version)`, `patch(role, onPath, actions, version)`, `removeActions(role, onPath, actions, version)`, `del(role, onPath, version)`, `edit(role, onPath, decide)` — the WHOLE authorization surface, addressed by `(role, on-path)` regardless of family, the runtime resources included: a runtime grant is a verb on a resource path (`create('auditor', { on: 'audit/traces', actions: [{ read: {} }] })`; `del('public', 'audit/checkpoints', version)` stops publishing the chain's checkpoints to `public`). The on-path is always written as the contract writes it (`credentials/llm_service`). `ceiling.get()` — read-only owner/plan-envelope introspection |
 | `contract.actions` | `list`, `get`, `create`, `put`, `patch`, `delete` (DELETE may surface 501) |
 | `contract.assistant` | `createSession`, `conversationSend` (answers `202` once the turn is kept), `listTurns`, `streamEvents`, `settled(accepted)` / `ask(input)` (wait for the turn to settle: the one wait, as `runtime.conversation.settled`), `getChangeset`, `applyChangeset`, `discardChangeset` — conversational authoring (conversation stages into one changeset; `applyChangeset({base})` is the sole mutation, one version bump). On staleness `applyChangeset` throws `ZarelAPIError` with `code:'contract_hash_mismatch'` and `details.{reseeded_changeset_id, base}` |
 | `contract.batch` | `execute` (Microsoft Graph-style envelope) |
@@ -170,7 +170,7 @@ runtime plane falls back to `https://api.zarel.ai/v1`.
 | `contract.events.rules` | CRUD on `/contract/events/rules*` |
 | `contract.processModel` | `get`/`put`/`patch` (the process-model document) + `phases.{list,get,create,put,patch,delete}` |
 | `contract.quotas` | **no resource, by design.** The per-role bounds (`max_chained_actions_per_turn`, `composite_write.*`, and the conversation caps `max_*_turns_*` / `max_*_tokens_*` with `hard`) have no admin route — they are declared by publishing the contract, so there is nothing for the SDK to call. A turn they refuse before it acts answers `429` with `CONVERSATION_TURN_LIMIT` or `CONVERSATION_TOKEN_LIMIT`, on `runtime.conversation` and `contract.assistant` alike: both planes draw on one ceiling per actor. A turn they stop after it acted is answered — what it did happened, so a retry would repeat it — and the response carries `ceiling: { code, window }` |
-| `contract.{llm,embeddings,treatment,rails,channels,mcpServers,profiles,timezone}` | Contract root sections (admin host). Distinct from the runtime-plane `client.runtime.*`. Singletons: `llm`, `rails`, `embeddings`, `timezone` (`get`/`put` only), `assistant` (`get`/`put`/`patch` + `vocabulary` collection). Collections: `mcpServers` (+ `allowedTools(ns)`), `profiles`, `channels` (+ `credentials`) |
+| `contract.{llm,embeddings,treatment,rails,channels,mcpServers,profiles,timezone}` | Contract root sections (admin host). Distinct from the runtime-plane `client.runtime.*`. Singletons: `llm`, `rails`, `embeddings`, `timezone` (`get`/`put` only), `assistant` (`get`/`put`/`patch` + `vocabulary` collection). Collections: `mcpServers` (+ `allowedTools(ns)`), `profiles`, `channels` (+ `keys`) |
 
 _The namespace hierarchy mirrors the contract API's OpenAPI surface one-to-one._
 
@@ -178,7 +178,7 @@ _The namespace hierarchy mirrors the contract API's OpenAPI surface one-to-one._
 
 A grant is `{ on, actions }` — the same shape the YAML contract declares, so what
 you read here and what you author there are isomorphic. `on` is the **on-path**:
-a config section (`entities`, `channels/credentials`) or an operational
+a config section (`entities`, `channels/keys`) or an operational
 root (`records/{entity}`, `flows/{flow}`, `llm/services/{name}`).
 
 ```typescript
@@ -270,7 +270,7 @@ for await (const order of zarel.runtime.records.list('orders', { filters: { stat
 for await (const trace of zarel.runtime.traces.list({ outcome: 'refused' })) { /* … */ }
 for await (const session of zarel.runtime.conversation.sessions.list({ status: 'active' })) { /* … */ }
 
-// Audit logs (gated by the `view_traces` runtime-system action):
+// Audit logs (gated by `read` on `audit/traces`):
 const violations = await zarel.runtime.audit.list('binding_violations', { entity: 'Account' });
 for await (const refusal of zarel.runtime.audit.list('topic_refusals', { category: 'investment_advice' })) { /* … */ }
 ```

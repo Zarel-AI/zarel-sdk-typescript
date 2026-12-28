@@ -46,7 +46,7 @@ function refusedRolesOf(item: WriteJobItem): string {
  */
 export function snapshotImportRefusals(job: WriteJob): string[] {
     const refused = (job.result ?? []).filter((item) => item.status === 'failed')
-        .map((item) => `item ${item.index}: ${item.error_code ?? 'refused'}${item.error === undefined ? '' : ` — ${item.error}`}${refusedRolesOf(item)}`);
+        .map((item) => `item ${item.index}${item.entity_name === undefined ? '' : ` (${item.entity_name})`}: ${item.error_code ?? 'refused'}${item.error === undefined ? '' : ` — ${item.error}`}${refusedRolesOf(item)}`);
     if (job.state === 'failed' && refused.length === 0) return [`the job failed: ${job.failure_code ?? 'write_job_failed'}`];
     return refused;
 }

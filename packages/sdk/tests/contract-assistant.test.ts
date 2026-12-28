@@ -45,6 +45,18 @@ describe('contract.assistant — plane + envelope', () => {
         expect(out).toEqual({ session_key: 's-1' });
     });
 
+    it('conversation.sessions.list GETs the caller\'s sessions from the contract plane, names no person, and unwraps', async () => {
+        const row = { session_key: 's-1', title: 'Add a phone field', created_at: '2026-12-18T10:00:00.000Z', last_activity: '2026-12-18T10:05:00.000Z', resumable: true, changeset_id: 'cs-1' };
+        const f = jsonFetch(200, { success: true, data: [row] });
+        const out = await client(f).contract.assistant.conversation.sessions.list({ limit: 5, offset: 10 });
+        const c = callOf(f);
+        expect(c.url.host).toBe('acme.admin.zarel.ai');
+        expect(c.url.pathname).toBe('/v1/contract/assistant/conversation/sessions');
+        expect(c.method).toBe('GET');
+        expect(Object.fromEntries(c.url.searchParams)).toEqual({ limit: '5', offset: '10' });
+        expect(out).toEqual([row]);
+    });
+
     it('conversationSend POSTs to conversation/send and unwraps the kept turn of the 202', async () => {
         const f = jsonFetch(202, { success: true, data: { session_key: 's-1', conversation_turn_seq: 1, turn_number: 2, state: 'pending' } });
         const out = await client(f).contract.assistant.conversationSend({ session_key: 's-1', message: 'hi' });

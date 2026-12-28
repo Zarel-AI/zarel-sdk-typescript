@@ -16,8 +16,8 @@ export class UsersResource {
     /**
      * Issue a credential code for the person whose `users` record is named `userName`: an invitation
      * when they have no password yet, a reset when they have one. The code is answered once and
-     * never stored — hand it to the person, who redeems it on the tenant host. Needs the
-     * `issue_credential_codes` system action; never for yourself, never for the tenant's owner.
+     * never stored — hand it to the person, who redeems it on the tenant host. Needs
+     * `create` on `identity/codes`; never for yourself, never for the tenant's owner.
      * An attempt sent again under its `Idempotency-Key` after the first issued is refused `409
      * idempotent_write_answer_not_repeatable` (a `ZarelAPIError`): call again for a new code, which
      * voids the one before.

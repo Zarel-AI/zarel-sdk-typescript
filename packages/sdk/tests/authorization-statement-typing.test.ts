@@ -116,20 +116,25 @@ describe('the grant statement vocabulary is a closed set at the call site', () =
         void grantQualifiers({ read: {} })?.zz_not_a_qualifier;
     });
 
-    it('a system statement compiles, and its bounds read typed', () => {
-        const published: AuthorizationStatement[] = [{ read_checkpoints: {} }, { read_coverage: {} }];
-        const bounded: AuthorizationStatement = { view_traces: { conditions: { llm_providers: ['anthropic'] } } };
-        // A records grant's `when` names a boolean field of the record, a system grant's bounds are its own key, `conditions`.
-        const conditions = grantQualifiers(bounded)?.conditions;
-        const providers: ReadonlyArray<string> | undefined = conditions?.llm_providers;
-        // Every family's bag inhabits the read type, the system one included.
-        const systemBag: AuthorizationQualifiers = { conditions: { llm_providers: ['anthropic'] } };
-        expect({ published, providers, systemBag }).toEqual({
-            published: [{ read_checkpoints: {} }, { read_coverage: {} }], providers: ['anthropic'], systemBag: { conditions: { llm_providers: ['anthropic'] } },
+    it('a runtime statement compiles, and its providers read typed', () => {
+        // A runtime grant is a verb on a resource path (ADR-0157): `read` on `audit/checkpoints`, `retry` on `payments/transactions`.
+        const published: AuthorizationStatement[] = [{ read: {} }, { retry: {} }, { import_tenant_data: {} }];
+        const bounded: AuthorizationStatement = { update: { providers: { kind: 'only', only: ['anthropic'] } } };
+        const providers: AuthorizationQualifiers['providers'] = grantQualifiers(bounded)?.providers;
+        // Every family's bag inhabits the read type, the runtime one included.
+        const runtimeBag: AuthorizationQualifiers = { providers: { kind: 'all' } };
+        expect({ published, providers, runtimeBag }).toEqual({
+            published: [{ read: {} }, { retry: {} }, { import_tenant_data: {} }],
+            providers: { kind: 'only', only: ['anthropic'] },
+            runtimeBag: { providers: { kind: 'all' } },
         });
-        // @ts-expect-error a system grant's `conditions` admit the two provider keys and nothing else
-        const unknownKey: AuthorizationStatement = { view_traces: { conditions: { zz_region: ['eu'] } } };
-        expect(unknownKey).toBeDefined();
+        // @ts-expect-error an action the `system` root held until ADR-0157 is no action of any family
+        const retired: AuthorizationStatement = { view_traces: {} };
+        // @ts-expect-error no statement takes a `conditions` block: the provider bound is the `providers` selector
+        const conditioned: AuthorizationStatement = { update: { conditions: { llm_providers: ['anthropic'] } } };
+        // @ts-expect-error a `providers` is a selector block, never a bare list
+        const bare: AuthorizationStatement = { update: { providers: ['anthropic'] } };
+        expect([retired, conditioned, bare]).toHaveLength(3);
     });
 
     it('the narrowed types still drive a real call', async () => {
@@ -145,5 +150,20 @@ describe('the grant statement vocabulary is a closed set at the call site', () =
             { update: { fields: { kind: 'only', only: [{ field: 'status', transitions: { kind: 'all' } }] } } },
         ], 'v1');
         expect(grant).toEqual({ on: 'records/orders', actions: [{ read: { fields: { kind: 'all' } } }] });
+    });
+
+    it('a grant on a section or a runtime resource is requested at the path the server publishes', async () => {
+        const fetchFn = jest.fn<Promise<Response>, [string | URL | Request, RequestInit?]>()
+            .mockImplementation(() => Promise.resolve({
+                ok: true, status: 200, headers: new Headers(),
+                json: () => Promise.resolve({ success: true, data: { on: 'credentials/llm_service', actions: [{ read: {} }], version: 'v1' } }),
+            } as Response));
+        const zarel = new Zarel({ tenant: 'acme', contractToken: 'ct', fetch: fetchFn });
+        await zarel.contract.authorization.put('ops', 'credentials/llm_service', [{ update: { providers: { kind: 'all' } } }], 'v1');
+        await zarel.contract.authorization.get('ops', 'mcp_servers');
+        await zarel.contract.authorization.get('ops', 'records/order_items');
+        const hrefOf = (url: string | URL | Request): string => (typeof url === 'string' ? url : url instanceof URL ? url.href : url.url);
+        const requested = fetchFn.mock.calls.map(([url]) => new URL(hrefOf(url)).pathname.replace(/^.*\/contract\/authorization\//, ''));
+        expect(requested).toEqual(['ops/credentials/llm-service', 'ops/mcp-servers', 'ops/records/order_items']);
     });
 });

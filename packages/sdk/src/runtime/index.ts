@@ -21,6 +21,7 @@ import { ToolsResource } from '../resources/tools';
 import { RecordsResource } from '../resources/records';
 import { StateMachineResource } from '../resources/state-machine';
 import { ApprovalRequestsResource } from '../resources/approval-requests';
+import { SchedulesResource } from '../resources/schedules';
 import { ApprovalNoticesResource } from '../resources/approval-notices';
 import { ConfirmationsResource } from '../resources/confirmations';
 import { RoleAssignmentsResource } from '../resources/role-assignments';
@@ -37,6 +38,7 @@ import { CredentialsResource } from '../resources/credentials';
 import { EmbeddingCredentialsResource } from '../resources/embedding-credentials';
 import { McpCredentialsResource } from '../resources/mcp-credentials';
 import { McpConnectionsResource } from '../resources/mcp-connections';
+import { ChannelLinksResource } from '../resources/channel-links';
 import { IdentityUpstreamCredentialsResource } from '../resources/identity-upstream-credentials';
 import { ActionsResource } from '../resources/actions';
 import { TracesResource } from '../resources/traces';
@@ -44,6 +46,7 @@ import { AuditResource } from '../resources/audit';
 import { SessionResource } from '../resources/session';
 import { RegistrationResource } from '../resources/registration';
 import { ReceiptsResource } from '../resources/receipts';
+import { RefusalsResource } from '../resources/refusals';
 import { SystemResource } from '../resources/system';
 import { AuthorizationsResource } from '../resources/authorizations';
 import { McpResource } from '../resources/mcp';
@@ -151,6 +154,7 @@ class RuntimeStateMachine {
 class RuntimeApprovalRequests {
     readonly list: ApprovalRequestsResource['listApprovalRequests'];
     readonly listPending: ApprovalRequestsResource['listPendingApprovalRequests'];
+    readonly countPending: ApprovalRequestsResource['countPendingApprovalRequests'];
     readonly get: ApprovalRequestsResource['getApprovalRequest'];
     readonly create: ApprovalRequestsResource['createApprovalRequest'];
     readonly resolve: ApprovalRequestsResource['resolveApprovalRequest'];
@@ -158,9 +162,18 @@ class RuntimeApprovalRequests {
         const requests = new ApprovalRequestsResource(client);
         this.list = requests.listApprovalRequests.bind(requests);
         this.listPending = requests.listPendingApprovalRequests.bind(requests);
+        this.countPending = requests.countPendingApprovalRequests.bind(requests);
         this.get = requests.getApprovalRequest.bind(requests);
         this.create = requests.createApprovalRequest.bind(requests);
         this.resolve = requests.resolveApprovalRequest.bind(requests);
+    }
+}
+
+class RuntimeSchedules {
+    readonly list: SchedulesResource['listScheduleActivity'];
+    constructor(client: FetchClient) {
+        const schedules = new SchedulesResource(client);
+        this.list = schedules.listScheduleActivity.bind(schedules);
     }
 }
 
@@ -276,7 +289,9 @@ export class RuntimeNamespace {
     readonly approvalRequests: RuntimeApprovalRequests;
     /** The word owed to the person who raised a request once it ended. */
     readonly approvalNotices: RuntimeApprovalNotices;
-    /** The writes an external agent is waiting on a person's decision for. */
+    /** What the clock has fired for each schedule and fires next. */
+    readonly schedules: RuntimeSchedules;
+    /** The confirmations of the writes an MCP client is waiting on the person it acts for: theirs alone to list and decide. */
     readonly confirmations: RuntimeConfirmations;
     readonly events: RuntimeEvents;
     readonly roles: RuntimeRoles;
@@ -301,8 +316,10 @@ export class RuntimeNamespace {
     readonly session: SessionResource;
     // Whether the tenant lets people register themselves (any principal, anonymous included).
     readonly registration: RegistrationResource;
-    // The caller's own governance receipts (self-scoped, no view_traces).
+    // The caller's own governance receipts (self-scoped, no `read` on `audit/traces`).
     readonly receipts: ReceiptsResource;
+    // What was refused across the tenant, and the refused writes marked as cases of a contract change.
+    readonly refusals: RefusalsResource;
     readonly actions: ActionsResource;
     readonly imports: RuntimeImports;
     readonly system: SystemResource;
@@ -313,6 +330,8 @@ export class RuntimeNamespace {
     // The channel ops (channel-class credential only, but for the operator's `listDirectives`). The closed SDK duplex
     // surface a channel gateway uses.
     readonly channels: ChannelsResource;
+    /** A person's links of their channel accounts to themselves (channels §7). */
+    readonly channelLinks: ChannelLinksResource;
     /** The bot token of the tenant's own bot, per declared channel (write-only; masked on read). */
     readonly channelCredentials: ChannelCredentialsResource;
     // The payments edge's directive steps (payments-class credential only, each for its own service).
@@ -330,6 +349,7 @@ export class RuntimeNamespace {
         this.stateMachine = new RuntimeStateMachine(client);
         this.approvalRequests = new RuntimeApprovalRequests(client);
         this.approvalNotices = new RuntimeApprovalNotices(client);
+        this.schedules = new RuntimeSchedules(client);
         this.confirmations = new RuntimeConfirmations(client);
         this.events = new RuntimeEvents(client);
         this.roles = new RuntimeRoles(client);
@@ -347,12 +367,14 @@ export class RuntimeNamespace {
         this.session = new SessionResource(client);
         this.registration = new RegistrationResource(client);
         this.receipts = new ReceiptsResource(client);
+        this.refusals = new RefusalsResource(client);
         this.actions = new ActionsResource(client);
         this.imports = new RuntimeImports(client);
         this.system = new SystemResource(client);
         this.authorizations = new AuthorizationsResource(client);
         this.mcp = new McpResource(mcpClient);
         this.channels = new ChannelsResource(client);
+        this.channelLinks = new ChannelLinksResource(client);
         this.channelCredentials = new ChannelCredentialsResource(client);
         this.payments = new RuntimePayments(client);
     }

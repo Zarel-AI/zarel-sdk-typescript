@@ -30,6 +30,14 @@ export class ApprovalRequestsResource {
     }
 
     /**
+     * How many pending requests the caller may resolve: one count, none of the rows. The count a
+     * bell reads; the list is for the queue itself.
+     */
+    async countPendingApprovalRequests(): Promise<{ readonly count: number }> {
+        return await this.client.get<{ count: number }>('/runtime/approval-requests/pending-count', undefined, { operationId: 'countPendingApprovalRequests' });
+    }
+
+    /**
      * Convenience: list approval requests with `status=pending`.
      */
     async listPendingApprovalRequests(

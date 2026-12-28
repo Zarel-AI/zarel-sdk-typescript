@@ -29,7 +29,7 @@ import { PublicationsResource } from './publications';
 import { ContractActionsResource } from './actions';
 import { ContractFlowsResource } from './flows';
 import { AssistantResource } from './assistant';
-import { ApiKeysResource } from './api-keys';
+import { ContractIdentityResource } from './api-keys';
 
 // ── Composite sub-namespaces (idiomatic taxonomy) ──────────────────────
 
@@ -158,6 +158,8 @@ export class ContractNamespace {
     readonly mcpServers: ContractAgentRoots['mcpServers'];
     readonly timezone: ContractAgentRoots['timezone'];
     readonly labels: ContractAgentRoots['labels'];
+    readonly locales: ContractAgentRoots['locales'];
+    readonly schedules: ContractAgentRoots['schedules'];
     /** `POST /contract/batch`: up to 50 operations, answered whole — or waiting for approval (`202`). */
     readonly batch: (request: BatchRequest) => Promise<BatchResult>;
     /** The caller's draft: what granular writes edit, and only publishing moves the contract. */
@@ -168,8 +170,8 @@ export class ContractNamespace {
     readonly flows: ContractFlowsResource;
     /** Conversational contract authoring (conversation + staged changesets). */
     readonly assistant: AssistantResource;
-    /** The tenant's API keys (ADR-0151 D3). */
-    readonly apiKeys: ApiKeysResource;
+    /** `identity.keys`: the tenant's API keys (ADR-0151 D3), the section `identity/keys`. */
+    readonly identity: ContractIdentityResource;
 
     constructor(client: FetchClient) {
         this.spec = new ContractSpec(client);
@@ -188,12 +190,14 @@ export class ContractNamespace {
         this.mcpServers = roots.mcpServers;
         this.timezone = roots.timezone;
         this.labels = roots.labels;
+        this.locales = roots.locales;
+        this.schedules = roots.schedules;
         this.batch = batchOf(client);
         this.drafts = new DraftsResource(client);
         this.publications = new PublicationsResource(client);
         this.actions = new ContractActionsResource(client);
         this.flows = new ContractFlowsResource(client);
         this.assistant = new AssistantResource(client);
-        this.apiKeys = new ApiKeysResource(client);
+        this.identity = new ContractIdentityResource(client);
     }
 }

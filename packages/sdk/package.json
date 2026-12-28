@@ -1,6 +1,6 @@
 {
     "name": "@zarel-ai/sdk",
-    "version": "0.9.0",
+    "version": "0.10.0",
     "description": "TypeScript SDK for Zarel, a platform for building AI agents",
     "license": "MIT",
     "author": {

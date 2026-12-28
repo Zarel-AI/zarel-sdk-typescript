@@ -22,12 +22,24 @@ export interface EntityPermissionEntry {
     readonly fields_by_action: Readonly<Record<string, ReadonlyArray<string> | null>>;
 }
 
+/** One verb the caller holds on a runtime resource, as its grant names it. */
+export interface RuntimeGrantEntry {
+    /** The on-path the grant names: a resource (`audit/traces`), or one item of a collection (`flows/instances/<flow>`). */
+    readonly resource: string;
+    readonly verb: string;
+    /**
+     * The providers the grant confines the verb to (`update` on `credentials/llm_service` or
+     * `credentials/embedding_service`). **Absent = every provider.**
+     */
+    readonly providers?: ReadonlyArray<string>;
+}
+
 export interface EffectiveAuthorizationsResponse {
     readonly tenant_name: string;
     readonly user_name: string;
     readonly user_roles: ReadonlyArray<string>;
     readonly admin_sections: ReadonlyArray<string>;
-    readonly system_actions: ReadonlyArray<string>;
+    readonly runtime_grants: ReadonlyArray<RuntimeGrantEntry>;
     readonly entity_permissions: ReadonlyArray<EntityPermissionEntry>;
 }
 

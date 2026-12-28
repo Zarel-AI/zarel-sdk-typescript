@@ -1,6 +1,229 @@
 # Changelog — `@zarel-ai/sdk`
 
-## 0.9.0 — unreleased
+## 0.10.0 — unreleased
+
+MINOR: before 1.0 a feature is a minor and a fix a patch. Five changes break what 0.9.0 published: the loan of an LLM
+service, the confirmation types, the section of a channel's ingress keys, the section of the API keys and the runtime
+grants (all below). Three more need a consumer's action: an entity's `semantic_triggers` and `tool_hints` are gone (a body or contract naming them is refused),
+a list that names no `limit` is a page of 50, and a hand-built `UserVisibleTransitionTool` needs `actor_requests`.
+A write held by a pending approval request is now `409 approval_request_pending`, where it was `400 validation_error`.
+`^0.10.0` is what takes these.
+
+### Changed (breaking) — a runtime authority is a verb on a resource path
+
+`on: system` held 25 named actions. Each is now a standard verb on the path of the resource it is about, and `system`
+is one of those resources, holding `import_tenant_data` and `promote_contract` alone. A grant of a former action is
+refused naming what to grant instead.
+
+| Was, on `system` | Is |
+| --- | --- |
+| `view_traces`, `read_checkpoints`, `read_coverage` | `read` on `audit/traces`, `audit/checkpoints`, `audit/coverage` |
+| `mark_refused_writes` | `update` on `audit/refusals` |
+| `view_flows`, `answer_flow_callbacks` | `read`, `answer` on `flows/instances` (every flow) or `flows/instances/<flow>` |
+| `view_schedules` | `read` on `schedules/firings` |
+| `manage_role_assignments` | `update` on `roles/assignments` |
+| `manage_credentials` | `read`, `update` on `credentials/<kind>` (`llm_service`, `embedding_service`, `mcp_server`, `payment_service`, `identity_upstream`, `channel`) |
+| `issue_credential_codes` | `create` on `identity/codes` |
+| `manage_webhooks` | `update` on `events/subscriptions` |
+| `verify_channel_binding`, `view_channel_directives` | `verify` on `channels/bindings`, `read` on `channels/directives` |
+| `view_payment_issues`, `retry_payment_outcome` | `read` on `payments/issues`, `retry` on `payments/transactions` |
+| `assign_record_owner`, `erase_subject` | `assign_owner` on `records`, `erase` on `records/<entity>` |
+| `manage_mcp_server`, `edit_persona` | `update` on the `mcp_servers`, `treatment` sections |
+| `manage_plugins`, `manage_ip_allowlist`, `manage_credit_topups`, `manage_sso` | nothing: no route enforced them |
+
+- **Grant paths.** `client.contract.authorization` takes each resource as an on-path (`get(role, 'audit/traces')`), over
+  one item path per resource under `/contract/authorization/{role}/` (`getGrantOnAuditTraces`, `putGrantOnCredentialsLlmService`, …).
+  It now spells a section or a runtime resource in the URL as the server publishes it: pass `mcp_servers` and
+  `credentials/llm_service`, as the contract writes them (`mcp_servers` used to reach a path the server does not serve).
+- **Statements.** `AuthorizationStatement` holds the runtime verbs in place of the 25 actions, and no statement takes
+  `conditions`. The provider bound is the `providers` selector of `update` on `credentials/llm_service` and
+  `credentials/embedding_service`, always written there: `{ update: { providers: { kind: 'only', only: ['anthropic'] } } }`.
+  `GrantStatementSystemPayload` and `GrantQualifiersSystemPayload` are `GrantStatementRuntimePayload` and `GrantQualifiersRuntimePayload`.
+- **`runtime.authorizations.effective()`** answers `runtime_grants: [{ resource, verb, providers? }]` in place of
+  `system_actions` (`RuntimeGrantEntry`).
+- **Refusals.** A route that answered `403 <action>_required` answers `403 grant_required`, its message naming the verb
+  and the path. A credential slot the caller may not write has `set_refusal: 'grant_required'`.
+- **The ceiling.** `EnvelopeGrant` and `StrippedGrant` have `kind: 'section' | 'runtime'` and a `target` that is always a
+  string (the section, or the resource's path); `EnvelopeGrant.conditions` is `providers`.
+
+### Changed (breaking) — a channel's ingress keys are `contract.channels.keys`
+
+The contract section `channels/credentials` is `channels/keys`, so that it no longer reads as `credentials/channel`, a
+channel's provider credential. `client.contract.channels.credentials` is `client.contract.channels.keys` (`list`, `issue`,
+`revoke`), over `/contract/channels/keys` and `/contract/channels/keys/{jti}` (`listChannelKeys`, `issueChannelKey`,
+`revokeChannelKey`); the grant routes are `/contract/authorization/{role}/channels/keys`, and `ContractSectionName` holds
+`channels/keys` where it held `channels/credentials`. A grant written `on: channels/credentials` is refused naming
+`channels/keys`. What `issue` answers is unchanged. A channel cannot be named `keys`, `directives` or `bindings`, as it
+could not be named `credentials`. `client.runtime.channelCredentials` (`/runtime/channels/credentials`) is the provider
+credential and keeps its name.
+
+### Changed (breaking) — the API keys are `contract.identity.keys`
+
+A key the tenant issues is granted as `<domain>/keys`: the contract section `api_keys` is `identity/keys`, beside
+`channels/keys`. `client.contract.apiKeys` is `client.contract.identity.keys` (`list`, `create`, `revoke`), over
+`/contract/identity/keys` and `/contract/identity/keys/{name}`; the operations keep their ids (`listApiKeys`,
+`createApiKey`, `revokeApiKey`) and their payload types. The grant routes are
+`/contract/authorization/{role}/identity/keys` (`getGrantOnIdentityKeys`, `putGrantOnIdentityKeys`, …), and
+`ContractSectionName` holds `identity/keys` where it held `api_keys`. A grant written `on: api_keys` is refused naming
+`identity/keys`. What each call answers is unchanged, and so are the plan's `api_keys` resource limit and a
+provision's `first_api_keys`.
+
+### Changed — a birth setup publishes only once the tenant's owner has their `users` record
+
+`client.platform.tenants.birthSetup` replaces the tenant's bootstrap baseline only once the owner's `users` record is written, which the baseline's grant of `users` to `admin` makes possible: a source's contract that grants none (`appointments`, `rental_management`) used to refuse that record for good, so its owner could not sign in or be invited. The call now waits up to 10 s for the record (about two seconds more than before, measured) and answers `503` while it is missing, with nothing published, for the caller to retry within the birth window; a tenant that declares no `users` (its baseline did not land) answers `503` at once until the baseline is re-published. A tenant whose owner is not exactly one person is not held.
+
+### Changed — a row of a snapshot may name no owner
+
+`SnapshotImportFile`'s rows no longer require `owner_name`: a row that names none is owned by whoever imports it, as a record create that names none is, and a `users` row by the person its `name` states (a `users` row that states none is refused). A row that names an owner keeps its rule (`assign_owner` on `records`). A tenant born from a source (`birthSetup` with `source` and `data: true`) is given, on every row the source's owner owned or the document leaves unowned, its own owner; a source with several owners where a row names one of them, or a tenant without exactly one person as owner where a row needs it, is refused (`422 owner-not-one-person`) and nothing is published.
+
+### Removed — an entity's `semantic_triggers`; its matching vocabulary is `aliases`
+
+`semantic_triggers` is gone from `EntityCreateInput`, `EntityUpdateInput` and `EntityReplaceInput` (a body naming it is refused as an unknown key, and `EntityReplaceInput` no longer requires it), and a contract that declares it is refused at publish as an unrecognized key; an entity's matching vocabulary is `entities.<name>.aliases` in each locale's i18n sidecar, in the language of the people who say it. A client that sent the key must drop it; one that never did need change nothing.
+
+### Removed — an entity's `tool_hints`; what a tool is for is the description of its one owner
+
+`tool_hints` is gone from `EntityCreateInput`, `EntityUpdateInput` and `EntityReplaceInput` and from the entity's response (a body naming it is refused as an unknown key, and a contract that declares it is refused at publish as an unrecognized key). It was read by no tool: the model's tool list never carried it. What moved: the description of a record verb is `entities.<name>.operations.<verb>.description` in each locale's i18n sidecar (verbs `create`, `read`, `list`, `update`, `delete`, `availability`; a copy label, so it is not part of the contract version); the description of a verb an action governs (`entity` and `type` of the action) is the action's own `description`, and a sidecar that states both is refused, naming the action; a rule of conduct is `treatment.instructions`. A client that sent the key must drop it; one that never did need change nothing.
+
+### Changed — a refused record of a snapshot job names its entity
+
+An item of a snapshot import's job that failed because its record was refused carries `entity_name` beside its `error_code`, as a created one already did (a name, never a value), and `snapshotImportRefusals` renders it (`item 16 (claims): PERMISSION_DENIED`). A client that read a failed item as having no `entity_name` need change nothing.
+
+### Changed — a list that names no `limit` is a page of 50, and a sealed value is searched
+
+**Behaviour change.** `GET /runtime/{entity}` answered every row it reached when no `limit` was sent, while its envelope said `limit: 50`; it now answers a page of 50 (`total` counts past it), the cap staying 200. `client.runtime.records.list` pages by itself and is unaffected; a caller that read `.data` of one raw call as the whole collection must page or send a `limit`.
+
+`limit=0` is a page of no rows, as the published document says (`total` and `has_more` still tell what there is); it answered every row, as an absent limit had. The same on the model's `list_<entity>` tool.
+
+A field declared `personal`, and a person's `name`, may now be filtered by `eq`, `in`, `is_empty`, `is_not_empty` and, for text, `contains`, `startsWith` and `endsWith` (case and accents folded), and sorted by. Any other operator is `400 sealed_operator_refused`; a search past 10,000 candidate records (counted after the caller's reach and every other filter) is `400 search_too_wide` and never truncated: add another filter. Both codes are new values of `error.code` (ADR-0153 Amendment 20).
+
+### Added — a list action asks for its page, and a field says whether the model may see it
+
+`POST /runtime/actions/{name}` of a `list` action answered every row; it answers the default page of 50 now (the behaviour change above), with `total`, `limit` and `offset` as the records list does, and its body (`ActionDispatchBody`) takes `limit` (capped at 200) and `offset` to ask for the others. Any other verb refuses them: `400 paging_only_on_list`. A caller that read the whole answer of a list action must page.
+
+`FieldToolDefinition` carries `model_hidden` (`'reference'` or `'absent'`) when the contract hides the field from the model: a filter or a sort by it is refused at the model's door. Omitted when the model may see it.
+
+### Added — what a reader may ask for, beside what they may take
+
+`UserVisibleTransitionTool` carries `actor_requests`: the transitions the reader may not take themselves but may raise as an approval request to an approver (the engine's own judgement; no payment-opening transition is ever listed), beside `actor_transitions`, the ones they take. Both are on `GET /runtime/tools`' answer, and a client that took the first as the only offer need change nothing. A `UserVisibleTransitionTool` a client builds itself (a test double) now needs `actor_requests`.
+
+### Added — a write refused because an approval request waits has its own code
+
+A write of a state field an approval request already waits on is answered `409`, `error.type` `conflict`, `error.code` `approval_request_pending` and `error.field` the field, naming no request for a `PATCH` of the record (a second `POST /runtime/approval-requests` for the field answers the same code, its message naming the request that blocks it, as before); it was `400 validation_error` with an English sentence. And an `actor_requests` entry of `UserVisibleTransitionTool` carries `when_owner` where the reader's update comes only from the `owner` pseudo-role: they may ask for the records they own. A client that read neither need change nothing.
+
+### Added — a refused write says why, in the asker's words
+
+A `WriteApprovalRequest` whose approved write was refused when it was carried out (`not_carried_out_reason: 'refused'`) carries
+`not_carried_out_words` (`description`, and `label` and `rule_name` when a check of the contract refused it): the contract author's
+words for that check, or the platform's for the kind of refusal, in the language of the caller. Only the person who asked the write
+reads it; a decider, or anyone else, reads `not_carried_out_reason` alone, as does the asker once the check is no longer declared by
+the contract in force. A client that showed the coarse reason can show `not_carried_out_words?.description` when it is there.
+
+### Changed (breaking) — a loan is part of the `converge`, and carries no credential
+
+`client.platform.tenants.lendLlmService` and `.withdrawLlmService` are gone, with their routes and `LendLlmServiceRequest`. A
+lifecycle `converge` (`ConvergePayload`) now requires `lent_llm_services`: every service the tenant is lent, one it does not
+name being withdrawn (`[]` for none). It is applied in one transaction with the tenant's limits and bounds, so a loan and the
+bound that admits it move together, and a refused `converge` leaves all three as they were. The lender declares each
+service itself, by the same name and provider, and the tenant uses it with the lender's own credential, never a copy.
+A loan whose name the tenant declares itself, or whose lender holds no credential for it yet, is left out with the limits
+stated for it, and the rest applies; a loan left out for want of its lender's credential is made when the credential is written,
+the platform stating the last `converge` again, and no caller converges again. While a service is lent, the lender's credential for it is not removed and its provider does not change (`409`).
+
+### Fixed — `runtime.tools.call` and `runtime.tools.mcp.list` answer what the server said
+
+Both answered `undefined`: the server sent its answer outside the envelope the API publishes. `mcp.list()` answers `{ tools }`, and `call()`
+answers the tool's own result (`content`, and `isError` when it refused), or, for a tool that writes, what its operation answers.
+
+### Added — a tenant's custom domains
+
+`client.platform.tenants.addDomain(tenant, domain)`, `.listDomains(tenant)` and `.removeDomain(tenant, domain)`
+(`/platform/tenants/{tenant_name}/domains`): the domains a tenant is served at besides its canonical host. Each answer
+carries the DNS records the domain's owner publishes, its `state` and, when a check found one, its `problem`.
+
+### Added — an approved publication waits for its records
+
+A publication whose live records do not fit its contract can now be proposed and approved. Its last approval leaves it
+`awaiting_records` (a new `PublicationStatus`), with what remains to be moved in `Publication.awaited_records`, as counts.
+`client.contract.publications.activate(id)` (`POST /contract/publications/{id}/activations`) asks again for its go-live.
+A publication nobody has to approve is still refused over such records; a draft's and a batch's now answer `422
+stored_records_do_not_fit`. A client that switches over every `PublicationStatus` has one more to handle.
+
+### Added — a rule fires for each record at every slot of a schedule
+
+A `record.due` rule takes `schedule` in place of `field` and `offset`, so both of those are optional in `RecordDueRuleRecord`
+and `RecordDueRuleWrite`: a client that reads `rule.field` of one handles its absence. `client.runtime.schedules.list()`
+answers `records` on each firing (`ScheduleRecordsReached`): how many records it reached and how many are waiting, running,
+done or failed. `unread` counts the records whose data did not open, each tried again for 30 days. A `ScheduleReaction` names the `entity` whose records its rule fires for.
+
+### Changed — a provider that takes no credential is a `409`
+
+A write of the credential of an embedding service whose provider needs none (`local`) is refused
+`409 PROVIDER_TAKES_NO_CREDENTIAL` (it stored a key nothing read), and its slot in the credential catalogue answers
+`fields: null` with that code as its `set_refusal`.
+
+### Fixed — `LlmCredentialListEntry.set_refusal` names `produced_elsewhere`
+
+The server already answered it for a service the tenant's parent lent; the type left it out.
+
+### Changed (breaking) — `client.runtime.confirmations` is the person's own confirmation
+
+`client.runtime.confirmations.list()` and `.decide(id, { decision })` (`GET /runtime/confirmations`,
+`POST /runtime/confirmations/{id}`) are the confirmations of the writes an MCP client is waiting on the person it acts for. A
+client of the MCP server can be a model, so it is handed no token: its answer is `_pending_person_decision` with the
+confirmation's `id`, and the person confirms or declines it here (or in the Desk), alone. Nobody else lists or decides it, and
+an id that is someone else's reads as one that names nothing (`404 CONFIRMATION_NOT_PENDING`); it stands as long as the
+confirmation token does. The client reads what became of it with the `confirmation_outcome` tool. The types are now
+`ClientConfirmation`, `ClientConfirmationList`, `ClientConfirmationDecisionRequest` and `ClientConfirmationDecision`
+(formerly `DirectChallenge*`); a confirmation no longer carries `requested_by`, `approvals_given` or `approvals_required`, and a
+decision's `outcome` is `carried_out`, `declined`, `not_carried_out` or `expired`.
+
+A write that waits for ANOTHER person (an API key's, an MCP client's whose guard asks others) is one approval request, not a
+confirmation: the `409 pending_person_decision` answer's `error.pending_decision.id` is that request's id, the people who may
+decide it resolve it with `client.runtime.approvalRequests.resolve(id, …)`, and its asker reads what became of it with
+`client.runtime.approvalRequests.get(id)` (`carried_out_at`, or `not_carried_out_reason`).
+
+### Added — the labels table in one read, the offered languages, a locale file staged whole, and two pending counts
+
+`client.contract.labels.table()` (`GET /contract/labels`) answers every element that carries words with its text in every
+language offered, in one read; `client.contract.locales.list()` (`GET /contract/locales`) the languages, canonical first;
+`client.contract.labels.putLocale(locale, file)` (`PUT /contract/labels/{locale}`) stages a locale file into the draft in
+one write, the file being the whole truth of its language (an element it does not state is deleted; one that carries no
+words is refused, nothing written). `client.runtime.approvalRequests.countPending()` (`GET
+/runtime/approval-requests/pending-count`) counts the pending requests the caller may resolve, and
+`client.contract.publications.countPending()` (`GET /contract/publications/pending-count`) the publications awaiting
+their approval: one count each, none of the rows.
+
+### Added — what was refused, and the refused writes a contract change is run against
+
+`client.runtime.refusals.list({ from?, to? })` (`GET /runtime/refusals`, `view_traces`) answers what the contract refused and
+what the agent could not do, grouped by cause with a count and examples; `.mark(verdictId, 'should_pass' | 'rightly_refused')`
+and `.unmark(verdictId)` (`PUT` / `DELETE /runtime/refusals/{verdict_id}/case`, the new system action `mark_refused_writes`)
+mark a refused write as a case, and `.cases()` lists the marks. `client.contract.publications.cases(id)` (`GET
+/contract/publications/{id}/cases`) answers what each marked case comes to under a publication, and `.runCasesAgain(id)`
+starts again a run that ended without an answer. An approval is refused `409 publication_cases_pending` until that run
+completes, whatever it says. `ContractGrantActionSystem` gains `mark_refused_writes`.
+### Added — schedules that can be read, on both planes
+
+`client.contract.schedules.list()` (`GET /contract/schedules`, needs `read` of the `schedules` section) answers each declared
+schedule with its words in every locale (`i18n`, from `schedules.<name>` in a sidecar), its cron, the zone it is read in (`timezone`, and `timezone_source`: the schedule's own or the contract's)
+and the rules that react to it with what they do (`reactions`). `reactions` is absent without `read` of `events`, and the two
+zone fields are absent on a schedule that takes the contract's zone without `read` of `timezone`. `client.runtime.schedules.list()` (`GET /runtime/schedules`,
+needs the `view_schedules` system action; without it the route answers 404) answers `label` and `description` in the
+request's locale and adds the latest firings, newest first (`last_firings`: `slot`, `slot_local`, `timezone`, `missed`,
+`ran`) and the next slots (`next_slots`). The zone, the slots and their wall clocks are the ones the clock fires by.
+`reactions` is what the contract declares now; a firing's `ran` is what the rules in force then did with the slot: each
+flow with its run and its status, each webhook with its deliveries and theirs; `null` when nothing is recorded of it (the slot waits to
+be delivered, or its delivery was given up). The types are `ContractSchedulesPayload`, `DeclaredSchedulePayload` and `ScheduleActivityPayload`.
+
+### Added — the caller's own assistant sessions
+
+`client.contract.assistant.conversation.sessions.list({ limit?, offset? })` (`GET /contract/assistant/conversation/sessions`)
+answers the assistant sessions of the person the token names, newest activity first, and no one else's: whose they are is
+decided by the server from the authenticated identity, and no parameter names a person. Each entry carries `session_key`,
+`title` (the start of the first message on one line, `null` if none), `created_at`, `last_activity`, `resumable` and, when
+it has one, `changeset_id`. The type is `AssistantSessionSummary`.
+
+## 0.9.0 — 2026-12-18
 
 MINOR, AND BREAKING: before 1.0 a minor is what carries a break, and `^0.8.0` does not take it.
 
@@ -19,6 +242,58 @@ The six per-kind writers are gone, with the routes they called: `put` and `delet
 `EmbeddingAwsCredentialInput`, `McpCredentialPutInput`, `IdentityUpstreamCredentialPutInput`, `ChannelCredentialPutInput`,
 `PaymentCredentialInput`). Each kind's `list()` and `get()` stay. Migrate `runtime.llm.credentials.put(name, { apiKey,
 baseUrl })` to `runtime.credentials.put('llm_service', name, { apiKey, baseURL })`, and likewise per kind.
+
+### Changed — an approval request is decided by a person, never by a channel party at the API
+
+`client.runtime.approvalRequests.resolve()` (`PATCH /runtime/approval-requests/{id}`) under a channel party's token is
+refused `403 not_authorized`: a party decides only through its channel's structured action. A request's `resolved_by`
+names the person who decided it.
+
+### Added — a person links a channel account to themselves
+
+- `client.runtime.channelLinks.list()` answers the caller's own linked channel accounts and the channels on which
+  they may link one; `create(channel)` answers a one-time code (single use, valid ten minutes, kept by the runtime
+  only as a digest) to send from the channel account; `delete(id)` unlinks one of the caller's own. Each needs a
+  person's own token: a channel party's or an API key's is refused `403 PERSON_REQUIRED`.
+- `client.runtime.channels.act({ kind: 'link', code }, { idempotencyKey })` is a channel party's structured action,
+  posted by its channel's edge under the party token it minted. The party that sends a code is bound, verified, to
+  the person who asked for it, and then acts on the channel with that person's roles, capped by what the channel
+  admits. A code that links nothing answers `404 link_code_invalid`; a party linked already, `409
+  party_already_linked`. The action takes the same locale hint as a press (`locale_hint_kind`, `locale_hint`, both or
+  neither): the answer's `text` and each refusal's `message` are the sentence to say back to the person in their
+  language.
+- A channel binding no longer has `revoked_at`: a binding ends by its deletion, which frees the party to be linked
+  again.
+
+### Added — an approver decides from a channel by pressing a notice's button
+
+`client.runtime.channels.act({ kind: 'approval_decision', action, locale_hint_kind?, locale_hint? }, { idempotencyKey })`
+is a press of one of the two actions an approver's notice offered, posted by the channel's edge under the party token
+it minted for the party that pressed. `action` is the token the button carried: only the party the notice was sent to,
+on that channel, decides with it, once, as the person the party is linked to; it carries no note. It answers `200`
+with `outcome` (`approved`, `rejected`, or `recorded` with `approvals_given` and `approvals_required` while a quorum
+still waits) and `text`, the sentence to say back in the person's language. A refused press names its reason in the
+error's `code` (`action_invalid`, `not_linked`, `not_authorized`, `self_approval`, `already_approved`, `not_pending`,
+`expired`, `superseded`, `not_declared`, `refused_by_check`, `record_gone`, `world_changed`) and the sentence in its `message`; none names the request. A press refused
+for any reason but `action_invalid` is recorded on the `channels` audit chain as a `channel.action`; sent again under its
+key, a press answers what it came to (`deduplicated: true`), its refusal included, never where the request stands by
+then, and records nothing more. An `action_invalid` press is recorded nowhere and holds no key.
+`ChannelPartyAction` and `ChannelPartyActionResult` are now unions over the published schemas, and
+`ChannelPartyActionResultOf<A>` types `act`'s answer by the action's `kind`.
+
+### Added — the people who could decide an approval request are told on their channels
+
+A directive's fetch (`fetchDirective`, `GET /runtime/channels/directives/{id}/content`) can be an approver's notice:
+its `correlation` is `{ approval_notice: { approval_request_id, phase } }`, with `phase` `raised`, `reminder` or
+`closed`. A `raised` or `reminder` notice carries `actions`, the two the person may press (`approved`, `rejected`), each
+with its words and an opaque `data` token minted for that claim; a `closed` notice carries `replaces`, the provider's id
+of the earlier notice's message it edits, and is never sent as a message of its own: while that message is still being
+sent the close is not claimable (`409`) and is announced again once the send settles, and when the message left with no
+id the provider gave it is refused `410 NOTICE_NOTHING_TO_EDIT` and settled, with nothing to send. A notice its
+recipient can no longer decide is refused `410 NOTICE_WITHDRAWN` and settled, with nothing to send. A transport
+descriptor that carries actions declares `max_text_length`, and a notice is cut to it, keeping its link. `ChannelDirectiveCorrelation` and `ChannelDirectiveApprovalAction`
+are exported, and `ChannelDirectiveContent.correlation` now types every correlation the route answers: it was typed as a
+session's turn alone, though a reaction's message answers its `origin`.
 
 ### Changed — answering a flow callback is a grant of its own, and its answer carries no run state
 

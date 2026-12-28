@@ -50,7 +50,7 @@ function zarel(f: MockFetch): Zarel {
  * `'text'`, is refused with 400.
  */
 const ENTITY_REPLACE = {
-    display_field: null, semantic_triggers: null, tool_hints: null, checks: null, default_sort: null,
+    display_field: null, checks: null, default_sort: null,
     data_subject: false, subject_field: null, records: null,
 };
 const FIELD_REPLACE = {

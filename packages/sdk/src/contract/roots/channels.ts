@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright 2026 Nicolas Moreno
 // contract.channels — the tenant channel-declaration collection plus its
-// nested channel-ingress credentials. Distinct from the runtime-PLANE
-// `client.runtime` channel-ops resource — this is contract-plane config on the
+// nested ingress keys (the section `channels/keys`). Distinct from the runtime-PLANE
+// `client.runtime` channel-ops resource and from `client.runtime.channelCredentials`,
+// a channel's provider credential — this is contract-plane config on the
 // admin host. CRUD on /contract/channels (+ /{channel_name}); the
-// `credentials` sub-node is list/issue on the base and revoke on /{jti}.
+// `keys` sub-node is list/issue on the base and revoke on /{jti}.
 
 import type { FetchClient } from '../../_internal/fetch-client';
 
@@ -15,29 +16,29 @@ export interface ChannelRecord {
     readonly [key: string]: unknown;
 }
 
-/** Channel-ingress credential issuance/revocation (list + issue + revoke). */
-export class ChannelCredentialsResource {
+/** A channel's ingress keys: the credential its adapter presents, issued and revoked (list + issue + revoke). */
+export class ChannelKeysResource {
     constructor(private readonly client: FetchClient) {}
 
     async list(): Promise<JsonObject[]> {
-        return await this.client.get('/contract/channels/credentials', undefined, { operationId: 'listChannelCredentials' });
+        return await this.client.get('/contract/channels/keys', undefined, { operationId: 'listChannelKeys' });
     }
 
     /** The body is `channel_name` alone; the route refuses any other key with a 400. */
     async issue(input: { readonly channel_name: string }): Promise<JsonObject> {
-        return await this.client.post('/contract/channels/credentials', input, { operationId: 'issueChannelCredential' });
+        return await this.client.post('/contract/channels/keys', input, { operationId: 'issueChannelKey' });
     }
 
     async revoke(jti: string): Promise<void> {
-        return await this.client.del<void>(`/contract/channels/credentials/${encodeURIComponent(jti)}`, { operationId: 'revokeChannelCredential' });
+        return await this.client.del<void>(`/contract/channels/keys/${encodeURIComponent(jti)}`, { operationId: 'revokeChannelKey' });
     }
 }
 
 export class ContractChannelsResource {
-    readonly credentials: ChannelCredentialsResource;
+    readonly keys: ChannelKeysResource;
 
     constructor(private readonly client: FetchClient) {
-        this.credentials = new ChannelCredentialsResource(client);
+        this.keys = new ChannelKeysResource(client);
     }
 
     async list(): Promise<ChannelRecord[]> {

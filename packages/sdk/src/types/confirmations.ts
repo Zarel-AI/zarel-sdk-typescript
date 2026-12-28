@@ -2,7 +2,7 @@
 // Copyright 2026 Nicolas Moreno
 import type { components } from '../generated/runtime';
 
-export type DirectChallenge = components['schemas']['DirectChallenge'];
-export type DirectChallengeList = components['schemas']['DirectChallengeList'];
-export type DirectChallengeDecisionRequest = components['schemas']['DirectChallengeDecisionBody'];
-export type DirectChallengeDecision = components['schemas']['DirectChallengeDecision'];
+export type ClientConfirmation = components['schemas']['ClientConfirmation'];
+export type ClientConfirmationList = components['schemas']['ClientConfirmationList'];
+export type ClientConfirmationDecisionRequest = components['schemas']['ClientConfirmationDecisionBody'];
+export type ClientConfirmationDecision = components['schemas']['ClientConfirmationDecision'];

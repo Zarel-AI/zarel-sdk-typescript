@@ -524,7 +524,7 @@ export interface paths {
         patch: operations["patchGrantOnChannels"];
         trace?: never;
     };
-    "/contract/authorization/{role}/channels/credentials": {
+    "/contract/authorization/{role}/channels/keys": {
         parameters: {
             query?: never;
             header?: never;
@@ -534,52 +534,23 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Read the grant on `channels/credentials` */
-        get: operations["getGrantOnChannelsCredentials"];
+        /** Read the grant on `channels/keys` */
+        get: operations["getGrantOnChannelsKeys"];
         /**
-         * Replace the grant on `channels/credentials`
+         * Replace the grant on `channels/keys`
          * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
          *     one, so a grant that does not exist is a 404. The plan is the ceiling: 403
          *     `ceiling_exceeded` when the grant exceeds the owner-role envelope; 403 `owner_role_protected` when it
          *     names an owner-seeded role.
          */
-        put: operations["putGrantOnChannelsCredentials"];
+        put: operations["putGrantOnChannelsKeys"];
         post?: never;
-        /** Remove the grant, or some of its actions, on `channels/credentials` */
-        delete: operations["deleteGrantOnChannelsCredentials"];
+        /** Remove the grant, or some of its actions, on `channels/keys` */
+        delete: operations["deleteGrantOnChannelsKeys"];
         options?: never;
         head?: never;
-        /** Merge actions into the grant on `channels/credentials` */
-        patch: operations["patchGrantOnChannelsCredentials"];
-        trace?: never;
-    };
-    "/contract/authorization/{role}/api-keys": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
-                role: components["schemas"]["ContractRoleName"];
-            };
-            cookie?: never;
-        };
-        /** Read the grant on `api_keys` */
-        get: operations["getGrantOnApiKeys"];
-        /**
-         * Replace the grant on `api_keys`
-         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
-         *     one, so a grant that does not exist is a 404. The plan is the ceiling: 403
-         *     `ceiling_exceeded` when the grant exceeds the owner-role envelope; 403 `owner_role_protected` when it
-         *     names an owner-seeded role.
-         */
-        put: operations["putGrantOnApiKeys"];
-        post?: never;
-        /** Remove the grant, or some of its actions, on `api_keys` */
-        delete: operations["deleteGrantOnApiKeys"];
-        options?: never;
-        head?: never;
-        /** Merge actions into the grant on `api_keys` */
-        patch: operations["patchGrantOnApiKeys"];
+        /** Merge actions into the grant on `channels/keys` */
+        patch: operations["patchGrantOnChannelsKeys"];
         trace?: never;
     };
     "/contract/authorization/{role}/mcp-servers": {
@@ -696,6 +667,35 @@ export interface paths {
         head?: never;
         /** Merge actions into the grant on `identity` */
         patch: operations["patchGrantOnIdentity"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/identity/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `identity/keys` */
+        get: operations["getGrantOnIdentityKeys"];
+        /**
+         * Replace the grant on `identity/keys`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. The plan is the ceiling: 403
+         *     `ceiling_exceeded` when the grant exceeds the owner-role envelope; 403 `owner_role_protected` when it
+         *     names an owner-seeded role.
+         */
+        put: operations["putGrantOnIdentityKeys"];
+        post?: never;
+        /** Remove the grant, or some of its actions, on `identity/keys` */
+        delete: operations["deleteGrantOnIdentityKeys"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `identity/keys` */
+        patch: operations["patchGrantOnIdentityKeys"];
         trace?: never;
     };
     "/contract/authorization/{role}/labels": {
@@ -880,6 +880,773 @@ export interface paths {
         patch: operations["patchGrantOnMcpTool"];
         trace?: never;
     };
+    "/contract/authorization/{role}/audit/traces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `audit/traces` */
+        get: operations["getGrantOnAuditTraces"];
+        /**
+         * Replace the grant on `audit/traces`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `audit/traces` is a runtime resource (Traces),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `read`: Read every trace, its events and its evidence bundle, refused writes included.
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnAuditTraces"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `audit/traces`
+         * @description Revokes every verb the role holds on `audit/traces` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnAuditTraces"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `audit/traces` */
+        patch: operations["patchGrantOnAuditTraces"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/audit/refusals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `audit/refusals` */
+        get: operations["getGrantOnAuditRefusals"];
+        /**
+         * Replace the grant on `audit/refusals`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `audit/refusals` is a runtime resource (Refused writes),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `update`: Mark a refused write as a case every later proposal of the contract is run against, and take the mark back. Refused to `owner` and `public` (400 `pseudo_role_refused`).
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnAuditRefusals"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `audit/refusals`
+         * @description Revokes every verb the role holds on `audit/refusals` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnAuditRefusals"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `audit/refusals` */
+        patch: operations["patchGrantOnAuditRefusals"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/audit/checkpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `audit/checkpoints` */
+        get: operations["getGrantOnAuditCheckpoints"];
+        /**
+         * Replace the grant on `audit/checkpoints`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `audit/checkpoints` is a runtime resource (Chain checkpoints),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `read`: Read each chain's signed checkpoints and their anchors, and no event.
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnAuditCheckpoints"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `audit/checkpoints`
+         * @description Revokes every verb the role holds on `audit/checkpoints` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnAuditCheckpoints"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `audit/checkpoints` */
+        patch: operations["patchGrantOnAuditCheckpoints"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/audit/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `audit/coverage` */
+        get: operations["getGrantOnAuditCoverage"];
+        /**
+         * Replace the grant on `audit/coverage`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `audit/coverage` is a runtime resource (Audit coverage),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `read`: Read how many of the recorded writes a chain event attests.
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnAuditCoverage"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `audit/coverage`
+         * @description Revokes every verb the role holds on `audit/coverage` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnAuditCoverage"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `audit/coverage` */
+        patch: operations["patchGrantOnAuditCoverage"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/flows/instances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `flows/instances` */
+        get: operations["getGrantOnFlowsInstances"];
+        /**
+         * Replace the grant on `flows/instances`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `flows/instances` is a runtime resource (Flow runs),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `read`: Read the runs, events and callbacks of every flow, whoever started them.
+         *     - `answer`: Answer a flow callback of a run the caller did not start. Refused to `owner` and `public` (400 `pseudo_role_refused`).
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnFlowsInstances"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `flows/instances`
+         * @description Revokes every verb the role holds on `flows/instances` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnFlowsInstances"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `flows/instances` */
+        patch: operations["patchGrantOnFlowsInstances"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/schedules/firings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `schedules/firings` */
+        get: operations["getGrantOnSchedulesFirings"];
+        /**
+         * Replace the grant on `schedules/firings`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `schedules/firings` is a runtime resource (Schedule activity),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `read`: Read each schedule's firings, what they ran and its next slots.
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnSchedulesFirings"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `schedules/firings`
+         * @description Revokes every verb the role holds on `schedules/firings` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnSchedulesFirings"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `schedules/firings` */
+        patch: operations["patchGrantOnSchedulesFirings"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/roles/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `roles/assignments` */
+        get: operations["getGrantOnRolesAssignments"];
+        /**
+         * Replace the grant on `roles/assignments`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `roles/assignments` is a runtime resource (Role assignments),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `update`: Grant, change and revoke a person's role.
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnRolesAssignments"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `roles/assignments`
+         * @description Revokes every verb the role holds on `roles/assignments` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnRolesAssignments"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `roles/assignments` */
+        patch: operations["patchGrantOnRolesAssignments"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/credentials/llm-service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `credentials/llm_service` */
+        get: operations["getGrantOnCredentialsLlmService"];
+        /**
+         * Replace the grant on `credentials/llm_service`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `credentials/llm_service` is a runtime resource (LLM service credentials),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `read`: Read the credential of an LLM service, masked, and what a write of one takes.
+         *     - `update`: Set and remove the credential of an LLM service. It takes `providers`, always written.
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnCredentialsLlmService"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `credentials/llm_service`
+         * @description Revokes every verb the role holds on `credentials/llm_service` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnCredentialsLlmService"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `credentials/llm_service` */
+        patch: operations["patchGrantOnCredentialsLlmService"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/credentials/embedding-service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `credentials/embedding_service` */
+        get: operations["getGrantOnCredentialsEmbeddingService"];
+        /**
+         * Replace the grant on `credentials/embedding_service`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `credentials/embedding_service` is a runtime resource (Embedding service credentials),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `read`: Read the credential of an embedding service, masked, and what a write of one takes.
+         *     - `update`: Set and remove the credential of an embedding service. It takes `providers`, always written.
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnCredentialsEmbeddingService"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `credentials/embedding_service`
+         * @description Revokes every verb the role holds on `credentials/embedding_service` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnCredentialsEmbeddingService"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `credentials/embedding_service` */
+        patch: operations["patchGrantOnCredentialsEmbeddingService"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/credentials/mcp-server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `credentials/mcp_server` */
+        get: operations["getGrantOnCredentialsMcpServer"];
+        /**
+         * Replace the grant on `credentials/mcp_server`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `credentials/mcp_server` is a runtime resource (MCP server credentials),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `read`: Read the credential of an MCP server, masked, and what a write of one takes.
+         *     - `update`: Set and remove the credential of an MCP server.
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnCredentialsMcpServer"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `credentials/mcp_server`
+         * @description Revokes every verb the role holds on `credentials/mcp_server` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnCredentialsMcpServer"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `credentials/mcp_server` */
+        patch: operations["patchGrantOnCredentialsMcpServer"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/credentials/payment-service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `credentials/payment_service` */
+        get: operations["getGrantOnCredentialsPaymentService"];
+        /**
+         * Replace the grant on `credentials/payment_service`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `credentials/payment_service` is a runtime resource (Payment service credentials),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `read`: Read the credential of a payment service, masked, and what a write of one takes.
+         *     - `update`: Set and remove the credential of a payment service.
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnCredentialsPaymentService"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `credentials/payment_service`
+         * @description Revokes every verb the role holds on `credentials/payment_service` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnCredentialsPaymentService"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `credentials/payment_service` */
+        patch: operations["patchGrantOnCredentialsPaymentService"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/credentials/identity-upstream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `credentials/identity_upstream` */
+        get: operations["getGrantOnCredentialsIdentityUpstream"];
+        /**
+         * Replace the grant on `credentials/identity_upstream`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `credentials/identity_upstream` is a runtime resource (Identity upstream credentials),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `read`: Read the credential of an identity upstream, masked, and what a write of one takes.
+         *     - `update`: Set and remove the credential of an identity upstream.
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnCredentialsIdentityUpstream"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `credentials/identity_upstream`
+         * @description Revokes every verb the role holds on `credentials/identity_upstream` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnCredentialsIdentityUpstream"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `credentials/identity_upstream` */
+        patch: operations["patchGrantOnCredentialsIdentityUpstream"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/credentials/channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `credentials/channel` */
+        get: operations["getGrantOnCredentialsChannel"];
+        /**
+         * Replace the grant on `credentials/channel`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `credentials/channel` is a runtime resource (Channel credentials),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `read`: Read the credential of a channel, masked, and what a write of one takes.
+         *     - `update`: Set and remove the credential of a channel.
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnCredentialsChannel"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `credentials/channel`
+         * @description Revokes every verb the role holds on `credentials/channel` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnCredentialsChannel"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `credentials/channel` */
+        patch: operations["patchGrantOnCredentialsChannel"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/identity/codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `identity/codes` */
+        get: operations["getGrantOnIdentityCodes"];
+        /**
+         * Replace the grant on `identity/codes`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `identity/codes` is a runtime resource (Credential codes),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `create`: Issue the code that sets or resets another person's password. Refused to `owner` and `public` (400 `pseudo_role_refused`).
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnIdentityCodes"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `identity/codes`
+         * @description Revokes every verb the role holds on `identity/codes` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnIdentityCodes"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `identity/codes` */
+        patch: operations["patchGrantOnIdentityCodes"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/events/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `events/subscriptions` */
+        get: operations["getGrantOnEventsSubscriptions"];
+        /**
+         * Replace the grant on `events/subscriptions`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `events/subscriptions` is a runtime resource (Webhook subscriptions),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `update`: Create, change and remove a webhook subscription, and read a delivery's payload.
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnEventsSubscriptions"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `events/subscriptions`
+         * @description Revokes every verb the role holds on `events/subscriptions` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnEventsSubscriptions"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `events/subscriptions` */
+        patch: operations["patchGrantOnEventsSubscriptions"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/channels/bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `channels/bindings` */
+        get: operations["getGrantOnChannelsBindings"];
+        /**
+         * Replace the grant on `channels/bindings`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `channels/bindings` is a runtime resource (Channel bindings),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `verify`: Attest that a channel account is the person it is bound to, which elevates what that account sends to that person. Refused to `owner` and `public` (400 `pseudo_role_refused`).
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnChannelsBindings"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `channels/bindings`
+         * @description Revokes every verb the role holds on `channels/bindings` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnChannelsBindings"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `channels/bindings` */
+        patch: operations["patchGrantOnChannelsBindings"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/channels/directives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `channels/directives` */
+        get: operations["getGrantOnChannelsDirectives"];
+        /**
+         * Replace the grant on `channels/directives`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `channels/directives` is a runtime resource (Channel outbox),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `read`: Read what was sent, refused or left unanswered on each channel: metadata only.
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnChannelsDirectives"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `channels/directives`
+         * @description Revokes every verb the role holds on `channels/directives` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnChannelsDirectives"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `channels/directives` */
+        patch: operations["patchGrantOnChannelsDirectives"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/payments/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `payments/issues` */
+        get: operations["getGrantOnPaymentsIssues"];
+        /**
+         * Replace the grant on `payments/issues`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `payments/issues` is a runtime resource (Payment issues),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `read`: Read what payments left unsettled: metadata only.
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnPaymentsIssues"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `payments/issues`
+         * @description Revokes every verb the role holds on `payments/issues` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnPaymentsIssues"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `payments/issues` */
+        patch: operations["patchGrantOnPaymentsIssues"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/payments/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `payments/transactions` */
+        get: operations["getGrantOnPaymentsTransactions"];
+        /**
+         * Replace the grant on `payments/transactions`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `payments/transactions` is a runtime resource (Payment transactions),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `retry`: Run again an outcome the write floor refused on a charge the provider settled.
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnPaymentsTransactions"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `payments/transactions`
+         * @description Revokes every verb the role holds on `payments/transactions` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnPaymentsTransactions"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `payments/transactions` */
+        patch: operations["patchGrantOnPaymentsTransactions"];
+        trace?: never;
+    };
+    "/contract/authorization/{role}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        /** Read the grant on `records` */
+        get: operations["getGrantOnRecords"];
+        /**
+         * Replace the grant on `records`
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `records` is a runtime resource (Records of every entity),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `assign_owner`: Create a record of any entity owned by someone else, as a restore or a seed does. Refused to `owner` and `public` (400 `pseudo_role_refused`).
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
+         */
+        put: operations["putGrantOnRecords"];
+        post?: never;
+        /**
+         * Remove the grant, or some of its actions, on `records`
+         * @description Revokes every verb the role holds on `records` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
+         */
+        delete: operations["deleteGrantOnRecords"];
+        options?: never;
+        head?: never;
+        /** Merge actions into the grant on `records` */
+        patch: operations["patchGrantOnRecords"];
+        trace?: never;
+    };
     "/contract/authorization/{role}/system": {
         parameters: {
             query?: never;
@@ -894,22 +1661,23 @@ export interface paths {
         get: operations["getGrantOnSystem"];
         /**
          * Replace the grant on `system`
-         * @description Idempotent. The role's system actions — `view_traces`, `read_checkpoints`, … —
-         *     each optionally bounded by `when`. `public` may hold any of them except
-         *     `assign_record_owner`, `import_tenant_data`, `issue_credential_codes`, `erase_subject` and
-         *     `answer_flow_callbacks` (400 `pseudo_role_refused`),
-         *     which is how a tenant publishes evidence a third party checks with no account.
-         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the
-         *     owner-role envelope; 403 `owner_role_protected` when it names an owner-seeded
-         *     role.
+         * @description Replaces the grant at the version `If-Match` states; `POST` on the role is what creates
+         *     one, so a grant that does not exist is a 404. `system` is a runtime resource (The tenant as a whole),
+         *     and a grant on it is a verb of its own:
+         *
+         *     - `import_tenant_data`: Import a snapshot of the tenant's data; each record and role assignment it carries is still judged by its own door. Refused to `owner` and `public` (400 `pseudo_role_refused`).
+         *     - `promote_contract`: Ask for the attested contract of a tenant that granted this one a copy, to publish it on this tenant.
+         *
+         *     The plan is the ceiling: 403 `ceiling_exceeded` when the grant exceeds the owner-role
+         *     envelope; 403 `owner_role_protected` when it names an owner-seeded role.
          */
         put: operations["putGrantOnSystem"];
         post?: never;
         /**
          * Remove the grant, or some of its actions, on `system`
-         * @description Revokes every system action the role holds — for `public`, what the tenant
-         *     published to anonymous readers — or, with `actions`, only those. The revocation
-         *     reaches every runtime's authorization projection through the schema-change notification.
+         * @description Revokes every verb the role holds on `system` (for `public`, what was published to
+         *     anonymous readers) or, with `actions`, only those. The revocation reaches every runtime's
+         *     authorization projection through the schema-change notification.
          */
         delete: operations["deleteGrantOnSystem"];
         options?: never;
@@ -928,7 +1696,7 @@ export interface paths {
         /**
          * Read the tenant's owner/ceiling envelope
          * @description Read-only introspection of the platform-seeded owner role names and the
-         *     contract-section/system grants they hold — the ceiling a role's grants are
+         *     contract-section and runtime-resource grants they hold — the ceiling a role's grants are
          *     held to (`ceiling_exceeded`). A tenant with no owner role answers an empty
          *     envelope.
          */
@@ -1053,6 +1821,88 @@ export interface paths {
          * @description The response carries `{ timezone }` as the stored value read back. There is no PATCH: the timezone is a scalar and a scalar has nothing to merge.
          */
         put: operations["putTimezone"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contract/locales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The languages this environment offers
+         * @description The one list of languages a contract's words may be written in, canonical language first. Needs `read` of the `labels` section.
+         */
+        get: operations["listLocales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contract/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every schedule the contract declares, with its zone and the rules that react to it
+         * @description Each schedule with its words in every locale, its cron, the zone it is read in (the schedule's own, else the contract's) and the rules that react to it with what they do. The declaration alone; when each fired and fires next is `GET /runtime/schedules`. Needs `read` of the `schedules` section; `reactions` is absent without `read` of `events`, the section the rules are of.
+         */
+        get: operations["listSchedules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contract/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every element that carries words, with its text in every locale
+         * @description One read of the whole labels table: a row per element that carries words, a cell per language offered (`null` where that language says nothing yet). The elements are those the canonical language states, the same definition the coverage report and a locale file's validation use. Needs `read` of the `labels` section; an element whose owning section the caller may not read is left out.
+         */
+        get: operations["listLabels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contract/labels/{locale}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locale: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Stage a locale file into the draft in one write
+         * @description The file is the whole truth of its locale, as a publication's sidecar is: every element it states is set, and every element of that locale it does not state is deleted, so a removed text shows in the draft's diff. An element that carries no words is refused, every one named, and nothing is written. It is an edit of the caller's draft like any granular write, charged by the one label diff it makes: the same rule as a single label.
+         */
+        put: operations["putLocaleFile"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1462,7 +2312,7 @@ export interface paths {
         patch: operations["patchEventRule"];
         trace?: never;
     };
-    "/contract/channels/credentials": {
+    "/contract/channels/keys": {
         parameters: {
             query?: never;
             header?: never;
@@ -1470,14 +2320,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List issued channel-ingress credentials (metadata only)
+         * List a channel's issued ingress keys (metadata only)
          * @description Returns credential metadata (`jti`) only — the JWT itself is returned ONCE at
          *     issuance and is never stored, so it can never be re-read here.
          */
-        get: operations["listChannelCredentials"];
+        get: operations["listChannelKeys"];
         put?: never;
         /**
-         * Issue a channel-ingress credential
+         * Issue a channel's ingress key
          * @description Mints the `channel`-class credential the channels transition adapter presents to the
          *     four `/runtime/channels/*` channel-ops routes.
          *     The channel MUST already be declared in the tenant contract, and MUST NOT be
@@ -1491,14 +2341,14 @@ export interface paths {
          *     birth principal (`platform@birth`): it sets a tenant up and issues no credential in
          *     it, since one would outlive the birth window that bounds it.
          */
-        post: operations["issueChannelCredential"];
+        post: operations["issueChannelKey"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/contract/channels/credentials/{jti}": {
+    "/contract/channels/keys/{jti}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1507,21 +2357,21 @@ export interface paths {
                  * @description The credential's `jti` — its stable identity. It is never a directive's
                  *     lease: each claim of a directive mints its own.
                  */
-                jti: components["parameters"]["ChannelCredentialJtiPath"];
+                jti: components["parameters"]["ChannelKeyJtiPath"];
             };
             cookie?: never;
         };
         get?: never;
         put?: never;
         post?: never;
-        /** Revoke an issued channel-ingress credential */
-        delete: operations["revokeChannelCredential"];
+        /** Revoke an issued ingress key of a channel */
+        delete: operations["revokeChannelKey"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/contract/api-keys": {
+    "/contract/identity/keys": {
         parameters: {
             query?: never;
             header?: never;
@@ -1560,7 +2410,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/contract/api-keys/{name}": {
+    "/contract/identity/keys/{name}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1799,7 +2649,7 @@ export interface paths {
         /**
          * Replace an entity
          * @description A TOTAL write over the entity's mutable declarations. Every one is REQUIRED, and a body that omits one is refused with 400 naming it — `null` is how a declaration is cleared.
-         *     IT DOES NOT CLEAR BY OMISSION, which is what a replace usually means, because no read on this surface returns `display_field`, `semantic_triggers`, `tool_hints` or `checks`: a caller cannot GET-edit-PUT, so an omitted key read as "clear it" would destroy an entity's write-time verdicts with nothing in any response to show it. See `ContractEntityReplaceBody`.
+         *     IT DOES NOT CLEAR BY OMISSION, which is what a replace usually means, because no read on this surface returns `display_field` or `checks`: a caller cannot GET-edit-PUT, so an omitted key read as "clear it" would destroy an entity's write-time verdicts with nothing in any response to show it. See `ContractEntityReplaceBody`.
          *     Identity (`name`) comes from the path; a body may repeat it and is refused when it disagrees.
          */
         put: operations["replaceEntity"];
@@ -2397,8 +3247,8 @@ export interface paths {
         /**
          * The tenants that granted this one a copy of their contract
          * @description The tenants whose own grant lets this tenant copy their contract, by name,
-         *     as platform-api reads the grants. Asked by whoever holds the `promote_contract` system
-         *     action; an opaque 404 for anyone else. A platform-api outage answers 503 and touches
+         *     as platform-api reads the grants. Asked by whoever holds `promote_contract` on
+         *     `system`; an opaque 404 for anyone else. A platform-api outage answers 503 and touches
          *     nothing of the publish path.
          */
         get: operations["specCopySources"];
@@ -2426,7 +3276,7 @@ export interface paths {
          *     The caller then diffs and applies them through this tenant's own publish, carrying the
          *     attestation in the X-Promotion-Attestation header; the publication is decided by this
          *     tenant's roles and held for its approvers like any other. Asked by whoever holds the
-         *     `promote_contract` system action; an opaque 404 for anyone else, and for a source that granted this tenant nothing.
+         *     `promote_contract` on `system`; an opaque 404 for anyone else, and for a source that granted this tenant nothing.
          */
         post: operations["specCopySource"];
         delete?: never;
@@ -2576,7 +3426,8 @@ export interface paths {
          *     It refuses what publishing the draft would refuse, the checks the database
          *     defers to the commit included: 409 `declaration_has_live_dependents`
          *     or `identity_link_field_broken`, 422 `approve_without_read` or
-         *     `constraint_violation`.
+         *     `constraint_violation`. Live records that do not fit the draft refuse it, 422
+         *     `stored_records_do_not_fit`, unless it waits for an approval, which it may do before they are moved.
          */
         post: operations["draftPreview"];
         delete?: never;
@@ -2667,6 +3518,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/contract/publications/pending-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many publications await the caller's approval
+         * @description One count, and none of the publications: the open proposals the caller may approve now, judged by the rule an approval itself is judged by. A proposal the caller made and another approver may approve is not counted, nor is one whose base is no longer in force.
+         */
+        get: operations["countPendingPublications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/contract/publications/{id}": {
         parameters: {
             query?: never;
@@ -2685,8 +3556,9 @@ export interface paths {
          * Reject or withdraw a proposed publication
          * @description Sets an open proposal's `status`. `rejected`: any approver of a section the proposal waits
          *     for may reject it, and one rejection rejects it; 403 `not_an_approver` otherwise.
-         *     `withdrawn`: only its proposer may; 403 `not_the_proposer` otherwise. 409
-         *     `publication_closed` for a publication that is not open. Approving is
+         *     `withdrawn`: only its proposer may, while it waits for an approval or for its records; 403
+         *     `not_the_proposer` otherwise. 409 `publication_awaiting_records` for a rejection of one that
+         *     is already approved, and `publication_closed` for a publication that is not open. Approving is
          *     `POST /contract/publications/{id}/approvals`, because an approval may be one of several.
          *
          *     Sent again under its `Idempotency-Key` once carried out, it decides nothing and answers `200`
@@ -2709,8 +3581,8 @@ export interface paths {
          * @description The proposal replayed over its base in a transaction that rolls back, and the version it
          *     would make live compared with that base over the canonical version model approval reads,
          *     so every section the proposal waits on is a section its diff can show. A change is shown
-         *     only when the caller may read its section. 409 `publication_closed` for a publication that
-         *     is not open; 409 `publication_stale` when its base is no longer in force, or replayed over
+         *     only when the caller may read its section. A publication `awaiting_records` is open too. 409
+         *     `publication_closed` for one that is not; 409 `publication_stale` when its base is no longer in force, or replayed over
          *     it, it is refused (a deferred check of the database's included, as its activation finds it)
          *     or no longer produces the proposed version.
          */
@@ -2748,6 +3620,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/contract/publications/{id}/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the marked cases of a publication come to under it
+         * @description The refused writes the tenant had marked as cases when the publication was proposed (or, where
+         *     nothing it changes declares an approver, when it went live), each judged under the version it
+         *     proposes by the evaluator a dry run uses. `run` is the last run of them, `null` when nothing was
+         *     marked. An approval waits for `completed` and for nothing the results say: they inform.
+         *     A case's entity and rule are `null` to a caller who may not read `entities`.
+         */
+        get: operations["publicationCases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contract/publications/{id}/cases/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start again the run of a proposal's cases that ended without an answer
+         * @description Runs the same cases under the same version again, when the last run `failed` or was
+         *     `cancelled`: until one completes the proposal cannot be approved. Its proposer may, and an
+         *     approver of a section it waits for; 403 `not_an_approver` otherwise. 409
+         *     `publication_cases_not_repeatable` when nothing was marked, the run is under way or it
+         *     completed; 409 `publication_closed` for a publication that is not open, and
+         *     `publication_stale` when its base is no longer in force. The body is empty.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it starts nothing and answers `202`
+         *     with `deduplicated: true` and the publication as it now stands.
+         */
+        post: operations["publicationCasesRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/contract/publications/{id}/approvals": {
         parameters: {
             query?: never;
@@ -2765,9 +3689,15 @@ export interface paths {
          *     they name otherwise is refused 403 `self_approval_refused`, and one they do not name is
          *     left to another approver (403 `self_approval_refused` when nothing else is left). 403
          *     `not_an_approver` when the caller may approve none of them. The last approval needed makes
-         *     the proposal live, as the version it proposed; 409 `publication_stale` when it can no
+         *     the proposal live, as the version it proposed. Where live records do not fit that version,
+         *     the approval stands and nothing goes live: the proposal is `awaiting_records`, its
+         *     `awaited_records` say how many remain, and once they are moved its go-live is asked for with
+         *     `POST /contract/publications/{id}/activations`. 409 `publication_awaiting_records` for a
+         *     publication already in that state. 409 `publication_stale` when it can no
          *     longer go live — its base is no longer in force, or replayed over it, it produces another
-         *     version or is refused — and the proposal is closed, its `reason` saying which.
+         *     version or is refused — and the proposal is closed, its `reason` saying which. 409
+         *     `publication_cases_pending` until the run of its marked cases completes
+         *     (`GET /contract/publications/{id}/cases`), whatever the cases then say.
          *
          *     Sent again under its `Idempotency-Key` once carried out, it approves nothing and answers
          *     `200` with `deduplicated: true` and the proposal as it now stands, before its body is read:
@@ -2782,7 +3712,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/contract/assistant/conversation/sessions": {
+    "/contract/publications/{id}/activations": {
         parameters: {
             query?: never;
             header?: never;
@@ -2792,12 +3722,55 @@ export interface paths {
         get?: never;
         put?: never;
         /**
+         * Ask again for the go-live of an approved publication
+         * @description Makes live a publication that is approved and `awaiting_records`, once the live records that
+         *     did not fit it were moved by ordinary writes. The publication is replayed over its base and
+         *     its records are counted again: while one does not fit it stays `awaiting_records`, answered
+         *     `200` with `live: false` and what remains in `awaited_records`. Its proposer may ask, and
+         *     anyone who approved a section of it; 403 `not_proposer_nor_approver` otherwise. 409
+         *     `publication_not_approved` while it still waits for an approval, 409 `publication_closed` for
+         *     a publication that is not open, and 409 `publication_stale` when it can no longer go live, as
+         *     an approval answers it. The body is empty.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it asks for nothing and answers `200`
+         *     with `deduplicated: true` and the publication as it now stands; so a go-live asked for after
+         *     more records were moved needs a key of its own.
+         */
+        post: operations["publicationActivate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contract/assistant/conversation/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the caller's own contract-assistant sessions
+         * @description The sessions of the assistant that belong to the person the token names, newest activity
+         *     first, so a conversation can be taken up again from `session_key`. Whose sessions are listed is
+         *     decided by the server from the authenticated identity; no parameter names a person, and a session
+         *     another person owns is never listed. Each entry carries `title` (the start of the person's first
+         *     message on one line, `null` when it has none or its text was erased), `created_at`,
+         *     `last_activity`, `resumable` (whether the conversation can still be taken up, by the rule that
+         *     decides it when a turn is sent to it) and, when the session has one, its pending `changeset_id`.
+         *     Paged by `limit` and `offset`.
+         */
+        get: operations["assistantListSessions"];
+        put?: never;
+        /**
          * Open a contract-assistant conversation
          * @description Creates a contract-plane assistant session. `scope` is forced to
          *     `contract` server-side (never client-supplied). The session and its
          *     turns are kept in the contract plane, and read back through
          *     `assistantListTurns`; the changeset is the assistant's own artefact. Body: optional
-         *     `llm_service` (active-service hint) and `locale`.
+         *     `llm_service` (the service the conversation starts on; one the catalog does not carry is
+         *     `UNKNOWN_LLM_SERVICE`, 404) and `locale`.
          */
         post: operations["assistantCreateSession"];
         delete?: never;
@@ -2876,8 +3849,9 @@ export interface paths {
          *       - `LLM_SERVICE_UNAUTHORIZED` (403): the actor lacks `use` on the
          *         requested service.
          *       - `SESSION_PINNED_SERVICE_UNAUTHORIZED` (403): the session's pinned
-         *         service is no longer authorized for the actor, or has left the
-         *         catalog. The turn is refused rather than silently swapped.
+         *         service is no longer authorized for the actor. The turn is refused
+         *         rather than silently swapped. A pinned service that has left the
+         *         catalog pins nothing: the turn resolves one as an unpinned session does.
          *       - `NO_AUTHORIZED_LLM_SERVICE` (403): the actor holds `use` on nothing.
          *       - `UNKNOWN_LLM_SERVICE` (404): `llm_service` names a service the
          *         tenant's catalog does not carry.
@@ -3172,7 +4146,7 @@ export interface components {
             /** @description The grant as the comparison found it. */
             current: {
                 on: string;
-                actions: (components["schemas"]["ContractGrantStatementConfig"] | components["schemas"]["ContractGrantStatementRecords"] | components["schemas"]["ContractGrantStatementFlows"] | components["schemas"]["ContractGrantStatementLlmServices"] | components["schemas"]["ContractGrantStatementMcp"] | components["schemas"]["ContractGrantStatementSystem"])[];
+                actions: (components["schemas"]["ContractGrantStatementConfig"] | components["schemas"]["ContractGrantStatementRecords"] | components["schemas"]["ContractGrantStatementFlows"] | components["schemas"]["ContractGrantStatementLlmServices"] | components["schemas"]["ContractGrantStatementMcp"] | components["schemas"]["ContractGrantStatementRuntime"])[];
                 version: string;
             };
         };
@@ -3381,6 +4355,48 @@ export interface components {
             changes: components["schemas"]["PlanChange"][];
             findings: components["schemas"]["PlanFinding"][];
         };
+        PublicationCases: {
+            run: components["schemas"]["PublicationCaseRun"] | null;
+        };
+        PublicationCaseRun: {
+            /** @enum {string} */
+            status: "queued" | "running" | "completed" | "failed" | "cancelled";
+            cases_total: number;
+            cases_done: number;
+            /** Format: date-time */
+            completed_at: string | null;
+            /** @description Why the run ended without an answer; `null` unless it `failed`. */
+            failure: {
+                code: string;
+                message: string;
+            } | null;
+            /** @description One per marked case, once the run completed. */
+            results: components["schemas"]["PublicationCaseResult"][] | null;
+        };
+        PublicationCaseResult: {
+            verdict_id: string;
+            /** @description The trace of the refused write; `null` once the case expired. */
+            trace_id: string | null;
+            entity: string | null;
+            verb: string | null;
+            /** @enum {string} */
+            expected: "should_pass" | "rightly_refused";
+            /**
+             * @description Whether the write comes to what was expected of it. `unjudged`: `cause` says why it could
+             *     not be told. `expired`: its proposed values left with the tenant's audit period.
+             * @enum {string}
+             */
+            result: "reached" | "not_reached" | "unjudged" | "expired";
+            /**
+             * @description What the write comes to; `asks_a_person` is not refused.
+             * @enum {string|null}
+             */
+            under_proposal: "allowed" | "asks_a_person" | "refused" | null;
+            /** @description What refuses it, or asks a person, under the proposal. */
+            rule: string | null;
+            /** @enum {string|null} */
+            cause: "intent_classification_unreusable" | "external_tool_result_uncached" | "reference_to_removed_feature" | "action_values_not_recorded" | "referenced_row_unreadable" | "actor_roles_not_recorded" | "sealed_value_unreadable" | "computed_value_unreadable" | "window_rows_unreadable" | "expression_unevaluable" | "field_not_declared_then" | "rule_not_replayable" | null;
+        };
         PlanChange: {
             section: components["schemas"]["ContractSectionName"];
             path: string;
@@ -3388,8 +4404,8 @@ export interface components {
             kind: "added" | "removed" | "modified";
         };
         /**
-         * @description What a probe read of the data a change reaches. `refuses`: the change would leave stored
-         *     data the new contract cannot hold, and is refused; `informs`: reported with its count.
+         * @description What a probe read of the data a change reaches. `refuses`: live records hold what the new
+         *     contract cannot, so it does not go live while they do; `informs`: reported with its count.
          */
         PlanFinding: {
             /** @enum {string} */
@@ -3514,20 +4530,21 @@ export interface components {
         StrippedGrant: {
             role: string;
             /** @enum {string} */
-            kind: "section" | "system";
-            /** @description Section name for kind=section; null for kind=system. */
-            target: string | null;
+            kind: "section" | "runtime";
+            /** @description Section name for kind=section; the runtime resource's path for kind=runtime. */
+            target: string;
             action: string;
             /** @enum {string} */
             reason: "envelope_exceeded" | "owner_role_protected";
         };
         /**
-         * @description `proposed` waits for approval; `approved` is live; `rejected` was refused by an approver,
+         * @description `proposed` waits for approval; `awaiting_records` has every approval it needs and waits for
+         *     the live records that do not fit it to be moved; `approved` is live; `rejected` was refused by an approver,
          *     `withdrawn` by its proposer, and `stale` left behind by a publication that moved the version
          *     it was made over.
          * @enum {string}
          */
-        PublicationStatus: "proposed" | "approved" | "rejected" | "withdrawn" | "stale";
+        PublicationStatus: "proposed" | "awaiting_records" | "approved" | "rejected" | "withdrawn" | "stale";
         /**
          * @description `four_eyes`: approved by a principal other than the proposer. `sole_principal`: by the
          *     proposer, because nobody else held `approve` on the section.
@@ -3551,7 +4568,7 @@ export interface components {
         };
         /**
          * @description A publication that waits for approval: nothing of it is live. It goes live, as
-         *     `proposed_hash`, when every section in `requirements` is approved.
+         *     `proposed_hash`, when every section in `requirements` is approved and every live record fits it.
          */
         PublicationProposed: {
             /** Format: uuid */
@@ -3586,6 +4603,11 @@ export interface components {
              *     as of an instant. An approval of it approves this plan too.
              */
             plan_digest: string;
+            /**
+             * @description What an `awaiting_records` publication waits for, as counted when its go-live was last
+             *     asked for; `null` in every other status.
+             */
+            awaited_records: components["schemas"]["AwaitedRecords"] | null;
             requirements: components["schemas"]["PublicationRequirements"];
             approvals: components["schemas"]["PublicationApprovals"];
             proposed_by: string;
@@ -3595,6 +4617,15 @@ export interface components {
             reason: string | null;
             /** Format: date-time */
             created_at: string;
+        };
+        AwaitedRecords: {
+            /** Format: date-time */
+            counted_at: string;
+            /**
+             * @description The live records that do not fit the publication, by declaration, as counts; only the
+             *     findings of the sections the caller may read.
+             */
+            findings: components["schemas"]["PlanFinding"][];
         };
         PublicationApproveRequest: {
             /** @description The sections to approve; absent approves every one the caller may. */
@@ -3615,7 +4646,10 @@ export interface components {
         };
         PublicationApproveResult: {
             publication: components["schemas"]["Publication"];
-            /** @description Whether this approval was the last one needed, and the publication went live. */
+            /**
+             * @description Whether this approval was the last one needed, and the publication went live. `false` too
+             *     when it was the last and live records do not fit: the publication is `awaiting_records`.
+             */
             live: boolean;
             /** @description The version that went live. Present when `live`. */
             spec_hash?: string;
@@ -3624,6 +4658,13 @@ export interface components {
              *     approvers, which still wait. Present when there are any.
              */
             left_to_another?: components["schemas"]["ContractSectionName"][];
+        };
+        PublicationActivateResult: {
+            publication: components["schemas"]["Publication"];
+            /** @description Whether the publication went live; `false` while live records do not fit it. */
+            live: boolean;
+            /** @description The version that went live. Present when `live`. */
+            spec_hash?: string;
         };
         /** @description Locale-indexed labels. Keys are locale codes (`en`, `es`, …) plus an optional `layout` sibling that is NOT a locale. `{}` means no localized content is recorded — that is what a freshly created flow answers. */
         LocalizedContent: {
@@ -3910,6 +4951,84 @@ export interface components {
             control_message: string | null;
             aliases: string[] | null;
         };
+        AssistantSessionSummary: {
+            session_key: string;
+            title: string | null;
+            created_at: string;
+            last_activity: string;
+            resumable: boolean;
+            changeset_id?: string;
+        };
+        ScheduleReaction: {
+            /** @description The rule that reacts to the schedule. */
+            rule: string;
+            /** @description The entity whose records it fires for, one by one, on a `record.due` rule. Absent on a rule that fires once for the slot. */
+            entity?: string;
+            effects: {
+                /** @enum {string} */
+                type: "flow" | "webhook" | "message";
+                /** @description The flow started, the webhook event emitted or the message template sent. */
+                name: string;
+            }[];
+        };
+        DeclaredSchedule: {
+            name: string;
+            i18n: components["schemas"]["LocalizedContent"];
+            cron: string;
+            /** @description The zone the cron is read in, the one the clock fires it in. Absent, with `timezone_source`, when it is the contract's root `timezone` and the caller has no `read` of the `timezone` section. */
+            timezone?: string | null;
+            /**
+             * @description Whether the zone is the schedule's own or the contract's root `timezone`.
+             * @enum {string|null}
+             */
+            timezone_source?: "schedule" | "contract" | null;
+            /** @description The rules that react to it. Absent for a caller without `read` of the `events` section. */
+            reactions?: components["schemas"]["ScheduleReaction"][];
+        };
+        ContractSchedules: {
+            schedules: components["schemas"]["DeclaredSchedule"][];
+        };
+        ContractLocales: {
+            canonical_locale: string;
+            locales: string[];
+        };
+        ContractLabelCell: {
+            label: string | null;
+            description: string | null;
+            control_message: string | null;
+            aliases: string[] | null;
+        };
+        ContractLabelTable: {
+            canonical_locale: string;
+            locales: string[];
+            elements: {
+                element_type: string;
+                element_name: string;
+                /** @description Empty for the element itself. */
+                sub_name: string;
+                /** @description What each language says of the element, by language code; `null` where it says nothing yet. */
+                labels: {
+                    [key: string]: components["schemas"]["ContractLabelCell"] | null;
+                };
+            }[];
+        };
+        /** @description The PUT body for `/contract/labels/{locale}` — every element the locale says something of, with the members of its label row (as `ContractLabelWrite`), the table's own shape. */
+        ContractLocaleFile: {
+            elements: {
+                element_type: string;
+                element_name: string;
+                sub_name?: string;
+                label?: string | null;
+                description?: string | null;
+                control_message?: string | null;
+                aliases?: string[] | null;
+            }[];
+        };
+        ContractLocaleFileResult: {
+            locale: string;
+            written: number;
+            deleted: number;
+        };
         /** @description The PUT body for `/contract/labels/...` — the members of one label row. At least one is carried and not null (a rule across members that no keyword of this schema states); an omitted member is cleared, because a PUT replaces the row. */
         ContractLabelWrite: {
             label?: string | null;
@@ -4142,7 +5261,7 @@ export interface components {
         ConversationPendingApproval: {
             /** @description The approval request. */
             id: string;
-            /** @description The Dashboard page a person decides it on. */
+            /** @description The page in the Desk a person decides it on, on the tenant's runtime host. */
             url: string;
         };
         /**
@@ -4287,7 +5406,7 @@ export interface components {
          *     the caller's roles can `update` as `admin_sections`.
          * @enum {string}
          */
-        ContractSectionName: "metadata" | "entities" | "roles" | "actions" | "schemas" | "capabilities" | "flows" | "constraints" | "events" | "schedules" | "llm" | "embeddings" | "payments" | "treatment" | "channels" | "channels/credentials" | "api_keys" | "mcp_servers" | "quotas" | "timezone" | "identity" | "labels" | "authorization";
+        ContractSectionName: "metadata" | "entities" | "roles" | "actions" | "schemas" | "capabilities" | "flows" | "constraints" | "events" | "schedules" | "llm" | "embeddings" | "payments" | "treatment" | "channels" | "channels/keys" | "mcp_servers" | "quotas" | "timezone" | "identity" | "identity/keys" | "labels" | "authorization";
         /**
          * @description Who produced a declaration (spec 20261216-200929-contract-provenance), and so what may write it, export it, show it to the model or keep it through a REPLACE: `tenant` its own, `capability` an installed capability's contribution, `platform` the tenant's owner envelope, `parent` one the tenant's parent lends, `derived` one derived from another declaration. A kind holds only some of them: an entity or a channel `tenant` or `capability`, a role `tenant`, `capability` or `platform`.
          * @enum {string}
@@ -4327,15 +5446,18 @@ export interface components {
          *     (`transitions`) or of a check (`checks`) of that entity, and takes no `fields` or `when`. `availability` is the free
          *     times of an entity whose exclusion declares `within` (`GET /runtime/records/{entity_name}/availability`), without
          *     its bookings: it is not `list`, names no field and takes no qualifier, and a grant of it on an entity that declares
-         *     no `within` is refused at publish.
+         *     no `within` is refused at publish. `erase` is the authority to erase a data subject: it is granted on the entity
+         *     the contract names as its data subject and on no other, takes no qualifier, and is refused to `owner` and `public`.
          * @enum {string}
          */
-        ContractGrantActionRecords: "create" | "read" | "update" | "delete" | "list" | "assign_owner" | "sync" | "approve" | "availability";
+        ContractGrantActionRecords: "create" | "read" | "update" | "delete" | "list" | "assign_owner" | "sync" | "approve" | "availability" | "erase";
         /**
-         * @description What may be granted on a `flows/instances/{flow_name}` on-path.
+         * @description What may be granted on a `flows/instances/{flow_name}` on-path. `trigger`, `resume` and `inspect` are a
+         *     caller's own runs of that flow. `read` is every run of it, whoever started it, and `answer` a callback of a
+         *     run the caller did not start; `answer` is refused to `owner` and `public`.
          * @enum {string}
          */
-        ContractGrantActionFlows: "trigger" | "resume" | "inspect";
+        ContractGrantActionFlows: "trigger" | "resume" | "inspect" | "read" | "answer";
         /**
          * @description What may be granted on an `llm/services/{service_name}` on-path.
          * @enum {string}
@@ -4351,63 +5473,153 @@ export interface components {
          * @description A records grant's condition (`when`): the name of ONE boolean field of the record, stored or
          *     computed. The grant holds no logic of its own. A computed boolean may read `actor`, the acting person
          *     (`driver == actor`), and then has one value per reader. A grant is held only over the rows whose field is
-         *     `true`; `false`, `null` or a value that cannot be computed is no match. A config or flows grant takes no
-         *     condition at all, and the provider allow-lists belong to system grants, which carry their own
-         *     `ContractGrantConditionsSystem`.
+         *     `true`; `false`, `null` or a value that cannot be computed is no match. A config, flows or runtime grant
+         *     takes no condition at all; the providers a credential may be written for are the `providers` selector of
+         *     an `update` on `credentials/llm_service` and `credentials/embedding_service` (`ContractGrantProviders`).
          */
         ContractGrantConditions: string;
         /**
-         * @description What may be granted on the `system` on-path — the runtime system actions.
+         * @description Every verb a runtime resource may admit. A runtime grant is a verb on a resource path
+         *     (`read` on `audit/traces`, `retry` on `payments/transactions`), and each path admits only
+         *     its own verbs: the statement schema its item path names states which.
          * @enum {string}
          */
-        ContractGrantActionSystem: "view_traces" | "view_flows" | "manage_credentials" | "manage_role_assignments" | "manage_webhooks" | "manage_plugins" | "manage_mcp_server" | "edit_persona" | "manage_ip_allowlist" | "manage_credit_topups" | "manage_sso" | "verify_channel_binding" | "assign_record_owner" | "import_tenant_data" | "read_checkpoints" | "read_coverage" | "issue_credential_codes" | "view_channel_directives" | "erase_subject" | "view_payment_issues" | "retry_payment_outcome" | "promote_contract" | "answer_flow_callbacks";
+        ContractGrantActionRuntime: "read" | "create" | "update" | "answer" | "retry" | "verify" | "assign_owner" | "import_tenant_data" | "promote_contract";
         /**
-         * @description A system grant's condition (`conditions`): the provider allow-lists, the two condition
-         *     keys scoped to system grants. A key outside the closed vocabulary is refused.
+         * @description The providers a credential may be written for, chosen by a named `kind`: `{ kind: all }` or
+         *     `{ kind: only, only: [<provider>, …] }` (at least one). Taken by `update` on
+         *     `credentials/llm_service`, `credentials/embedding_service` alone, where it is always written.
          */
-        ContractGrantConditionsSystem: {
-            llm_providers?: string[];
-            embedding_providers?: string[];
-        };
-        /** @description How a system grant may be attenuated. Its condition block is `conditions`, a key of its own, because `when` (a records grant's) is the name of a boolean field. */
-        ContractGrantQualifiersSystem: {
-            conditions?: components["schemas"]["ContractGrantConditionsSystem"];
-        };
-        /** @description One statement: a single-key `{action: qualifiers}` map, always a map — each qualifier the action takes is written, `{ kind: all }` for the whole set. A bare action is refused. */
-        ContractGrantStatementSystem: {
-            view_traces?: components["schemas"]["ContractGrantQualifiersSystem"];
-            view_flows?: components["schemas"]["ContractGrantQualifiersSystem"];
-            manage_credentials?: components["schemas"]["ContractGrantQualifiersSystem"];
-            manage_role_assignments?: components["schemas"]["ContractGrantQualifiersSystem"];
-            manage_webhooks?: components["schemas"]["ContractGrantQualifiersSystem"];
-            manage_plugins?: components["schemas"]["ContractGrantQualifiersSystem"];
-            manage_mcp_server?: components["schemas"]["ContractGrantQualifiersSystem"];
-            edit_persona?: components["schemas"]["ContractGrantQualifiersSystem"];
-            manage_ip_allowlist?: components["schemas"]["ContractGrantQualifiersSystem"];
-            manage_credit_topups?: components["schemas"]["ContractGrantQualifiersSystem"];
-            manage_sso?: components["schemas"]["ContractGrantQualifiersSystem"];
-            verify_channel_binding?: components["schemas"]["ContractGrantQualifiersSystem"];
-            assign_record_owner?: components["schemas"]["ContractGrantQualifiersSystem"];
-            import_tenant_data?: components["schemas"]["ContractGrantQualifiersSystem"];
-            read_checkpoints?: components["schemas"]["ContractGrantQualifiersSystem"];
-            read_coverage?: components["schemas"]["ContractGrantQualifiersSystem"];
-            issue_credential_codes?: components["schemas"]["ContractGrantQualifiersSystem"];
-            view_channel_directives?: components["schemas"]["ContractGrantQualifiersSystem"];
-            erase_subject?: components["schemas"]["ContractGrantQualifiersSystem"];
-            view_payment_issues?: components["schemas"]["ContractGrantQualifiersSystem"];
-            retry_payment_outcome?: components["schemas"]["ContractGrantQualifiersSystem"];
-            promote_contract?: components["schemas"]["ContractGrantQualifiersSystem"];
-            answer_flow_callbacks?: components["schemas"]["ContractGrantQualifiersSystem"];
-        };
-        /** @description A role's grant on `system`, as the door answers it. */
-        ContractGrantOnSystem: {
+        ContractGrantProviders: {
             /** @enum {string} */
-            on: "system";
-            actions: components["schemas"]["ContractGrantStatementSystem"][];
+            kind: "all";
+        } | {
+            /** @enum {string} */
+            kind: "only";
+            only: string[];
         };
-        /** @description `PUT`/`PATCH` on the `system` grant. */
-        ContractGrantSystemBody: {
-            actions: components["schemas"]["ContractGrantStatementSystem"][];
+        /**
+         * @description Every qualifier a runtime grant may carry. Which verb of which resource takes it is the schema
+         *     that verb names (`ContractGrantQualifiersRuntimeProviders`, `ContractGrantQualifiersRuntimeNone`):
+         *     this is the family's vocabulary, as a read answers it.
+         */
+        ContractGrantQualifiersRuntime: {
+            providers?: components["schemas"]["ContractGrantProviders"];
+        };
+        /** @description A verb of a runtime resource that takes no qualifier. A runtime grant holds no condition. */
+        ContractGrantQualifiersRuntimeNone: Record<string, never>;
+        /** @description How an `update` of a provider-bound credential kind is attenuated. `providers` is always written. */
+        ContractGrantQualifiersRuntimeProviders: {
+            providers: components["schemas"]["ContractGrantProviders"];
+        };
+        /** @description One statement of a grant on a runtime resource, as a read answers it: a single-key `{verb: qualifiers}` map. Which verbs a path admits is the statement schema its item path names. */
+        ContractGrantStatementRuntime: {
+            read?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+            create?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+            update?: components["schemas"]["ContractGrantQualifiersRuntime"];
+            answer?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+            retry?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+            verify?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+            assign_owner?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+            import_tenant_data?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+            promote_contract?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+        };
+        /** @description A role's grant on one runtime resource, as the door answers it. */
+        ContractGrantOnRuntime: {
+            on: components["schemas"]["ContractRuntimeResourcePath"];
+            actions: components["schemas"]["ContractGrantStatementRuntime"][];
+            /** @description Opaque, compared for equality only. Absent when no action is left. */
+            version?: string;
+        };
+        /**
+         * @description The on-path of a runtime resource, in the authored vocabulary (`credentials/llm_service`; its
+         *     URL spells it `credentials/llm-service`).
+         * @enum {string}
+         */
+        ContractRuntimeResourcePath: "audit/traces" | "audit/refusals" | "audit/checkpoints" | "audit/coverage" | "flows/instances" | "schedules/firings" | "roles/assignments" | "credentials/llm_service" | "credentials/embedding_service" | "credentials/mcp_server" | "credentials/payment_service" | "credentials/identity_upstream" | "credentials/channel" | "identity/codes" | "events/subscriptions" | "channels/bindings" | "channels/directives" | "payments/issues" | "payments/transactions" | "records" | "system";
+        /** @description One statement on `audit/traces`, `audit/checkpoints`, `audit/coverage`, `schedules/firings`, `channels/directives`, `payments/issues`: a single-key `{verb: qualifiers}` map, always a map. A bare verb is refused. */
+        ContractGrantStatementRuntimeRead: {
+            read?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+        };
+        /** @description `PUT`/`PATCH` on the grant on `audit/traces`, `audit/checkpoints`, `audit/coverage`, `schedules/firings`, `channels/directives`, `payments/issues`. */
+        ContractGrantRuntimeReadBody: {
+            actions: components["schemas"]["ContractGrantStatementRuntimeRead"][];
+        };
+        /** @description One statement on `audit/refusals`, `roles/assignments`, `events/subscriptions`: a single-key `{verb: qualifiers}` map, always a map. A bare verb is refused. */
+        ContractGrantStatementRuntimeUpdate: {
+            update?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+        };
+        /** @description `PUT`/`PATCH` on the grant on `audit/refusals`, `roles/assignments`, `events/subscriptions`. */
+        ContractGrantRuntimeUpdateBody: {
+            actions: components["schemas"]["ContractGrantStatementRuntimeUpdate"][];
+        };
+        /** @description One statement on `flows/instances`: a single-key `{verb: qualifiers}` map, always a map. A bare verb is refused. */
+        ContractGrantStatementRuntimeReadAnswer: {
+            read?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+            answer?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+        };
+        /** @description `PUT`/`PATCH` on the grant on `flows/instances`. */
+        ContractGrantRuntimeReadAnswerBody: {
+            actions: components["schemas"]["ContractGrantStatementRuntimeReadAnswer"][];
+        };
+        /** @description One statement on `credentials/llm_service`, `credentials/embedding_service`: a single-key `{verb: qualifiers}` map, always a map. A bare verb is refused. */
+        ContractGrantStatementRuntimeReadUpdateProviders: {
+            read?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+            update?: components["schemas"]["ContractGrantQualifiersRuntimeProviders"];
+        };
+        /** @description `PUT`/`PATCH` on the grant on `credentials/llm_service`, `credentials/embedding_service`. */
+        ContractGrantRuntimeReadUpdateProvidersBody: {
+            actions: components["schemas"]["ContractGrantStatementRuntimeReadUpdateProviders"][];
+        };
+        /** @description One statement on `credentials/mcp_server`, `credentials/payment_service`, `credentials/identity_upstream`, `credentials/channel`: a single-key `{verb: qualifiers}` map, always a map. A bare verb is refused. */
+        ContractGrantStatementRuntimeReadUpdate: {
+            read?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+            update?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+        };
+        /** @description `PUT`/`PATCH` on the grant on `credentials/mcp_server`, `credentials/payment_service`, `credentials/identity_upstream`, `credentials/channel`. */
+        ContractGrantRuntimeReadUpdateBody: {
+            actions: components["schemas"]["ContractGrantStatementRuntimeReadUpdate"][];
+        };
+        /** @description One statement on `identity/codes`: a single-key `{verb: qualifiers}` map, always a map. A bare verb is refused. */
+        ContractGrantStatementRuntimeCreate: {
+            create?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+        };
+        /** @description `PUT`/`PATCH` on the grant on `identity/codes`. */
+        ContractGrantRuntimeCreateBody: {
+            actions: components["schemas"]["ContractGrantStatementRuntimeCreate"][];
+        };
+        /** @description One statement on `channels/bindings`: a single-key `{verb: qualifiers}` map, always a map. A bare verb is refused. */
+        ContractGrantStatementRuntimeVerify: {
+            verify?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+        };
+        /** @description `PUT`/`PATCH` on the grant on `channels/bindings`. */
+        ContractGrantRuntimeVerifyBody: {
+            actions: components["schemas"]["ContractGrantStatementRuntimeVerify"][];
+        };
+        /** @description One statement on `payments/transactions`: a single-key `{verb: qualifiers}` map, always a map. A bare verb is refused. */
+        ContractGrantStatementRuntimeRetry: {
+            retry?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+        };
+        /** @description `PUT`/`PATCH` on the grant on `payments/transactions`. */
+        ContractGrantRuntimeRetryBody: {
+            actions: components["schemas"]["ContractGrantStatementRuntimeRetry"][];
+        };
+        /** @description One statement on `records`: a single-key `{verb: qualifiers}` map, always a map. A bare verb is refused. */
+        ContractGrantStatementRuntimeAssignOwner: {
+            assign_owner?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+        };
+        /** @description `PUT`/`PATCH` on the grant on `records`. */
+        ContractGrantRuntimeAssignOwnerBody: {
+            actions: components["schemas"]["ContractGrantStatementRuntimeAssignOwner"][];
+        };
+        /** @description One statement on `system`: a single-key `{verb: qualifiers}` map, always a map. A bare verb is refused. */
+        ContractGrantStatementRuntimeImportTenantDataPromoteContract: {
+            import_tenant_data?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+            promote_contract?: components["schemas"]["ContractGrantQualifiersRuntimeNone"];
+        };
+        /** @description `PUT`/`PATCH` on the grant on `system`. */
+        ContractGrantRuntimeImportTenantDataPromoteContractBody: {
+            actions: components["schemas"]["ContractGrantStatementRuntimeImportTenantDataPromoteContract"][];
         };
         /** @description How a config-section grant may be attenuated. Only `labels` takes a qualifier (`locales`), written as a selector; no condition key was ever supported on a section. */
         ContractGrantQualifiersConfig: {
@@ -4515,6 +5727,8 @@ export interface components {
         ContractGrantQualifiersRecordsSync: Record<string, never>;
         /** @description An `availability` grant is never attenuated. It answers intervals and no row's field, so there is no field to scope and no row to condition. */
         ContractGrantQualifiersRecordsAvailability: Record<string, never>;
+        /** @description An `erase` grant is never attenuated. An erasure reaches every record bound to the subject, so no field scopes it and no condition of one row holds it. */
+        ContractGrantQualifiersRecordsErase: Record<string, never>;
         /** @description How a flows grant may be attenuated. It takes no qualifier, since a flow grant is never conditional. */
         ContractGrantQualifiersFlows: Record<string, never>;
         /**
@@ -4551,12 +5765,15 @@ export interface components {
             sync?: components["schemas"]["ContractGrantQualifiersRecordsSync"];
             approve?: components["schemas"]["ContractGrantQualifiersRecordsApprove"];
             availability?: components["schemas"]["ContractGrantQualifiersRecordsAvailability"];
+            erase?: components["schemas"]["ContractGrantQualifiersRecordsErase"];
         };
         /** @description One statement: a single-key `{action: qualifiers}` map, always a map — each qualifier the action takes is written, `{ kind: all }` for the whole set. A bare action is refused. */
         ContractGrantStatementFlows: {
             trigger?: components["schemas"]["ContractGrantQualifiersFlows"];
             resume?: components["schemas"]["ContractGrantQualifiersFlows"];
             inspect?: components["schemas"]["ContractGrantQualifiersFlows"];
+            read?: components["schemas"]["ContractGrantQualifiersFlows"];
+            answer?: components["schemas"]["ContractGrantQualifiersFlows"];
         };
         /** @description One statement: a single-key `{action: qualifiers}` map, always a map — each qualifier the action takes is written, `{ kind: all }` for the whole set. A bare action is refused. */
         ContractGrantStatementLlmServices: {
@@ -4615,22 +5832,77 @@ export interface components {
             on: string;
             actions: components["schemas"]["ContractGrantStatementMcp"][];
         };
+        /** @description Create a grant on `audit/traces`, `audit/checkpoints`, `audit/coverage`, `schedules/firings`, `channels/directives`, `payments/issues`. */
+        ContractGrantCreateRuntimeRead: {
+            /** @enum {string} */
+            on: "audit/traces" | "audit/checkpoints" | "audit/coverage" | "schedules/firings" | "channels/directives" | "payments/issues";
+            actions: components["schemas"]["ContractGrantStatementRuntimeRead"][];
+        };
+        /** @description Create a grant on `audit/refusals`, `roles/assignments`, `events/subscriptions`. */
+        ContractGrantCreateRuntimeUpdate: {
+            /** @enum {string} */
+            on: "audit/refusals" | "roles/assignments" | "events/subscriptions";
+            actions: components["schemas"]["ContractGrantStatementRuntimeUpdate"][];
+        };
+        /** @description Create a grant on `flows/instances`. */
+        ContractGrantCreateRuntimeReadAnswer: {
+            /** @enum {string} */
+            on: "flows/instances";
+            actions: components["schemas"]["ContractGrantStatementRuntimeReadAnswer"][];
+        };
+        /** @description Create a grant on `credentials/llm_service`, `credentials/embedding_service`. */
+        ContractGrantCreateRuntimeReadUpdateProviders: {
+            /** @enum {string} */
+            on: "credentials/llm_service" | "credentials/embedding_service";
+            actions: components["schemas"]["ContractGrantStatementRuntimeReadUpdateProviders"][];
+        };
+        /** @description Create a grant on `credentials/mcp_server`, `credentials/payment_service`, `credentials/identity_upstream`, `credentials/channel`. */
+        ContractGrantCreateRuntimeReadUpdate: {
+            /** @enum {string} */
+            on: "credentials/mcp_server" | "credentials/payment_service" | "credentials/identity_upstream" | "credentials/channel";
+            actions: components["schemas"]["ContractGrantStatementRuntimeReadUpdate"][];
+        };
+        /** @description Create a grant on `identity/codes`. */
+        ContractGrantCreateRuntimeCreate: {
+            /** @enum {string} */
+            on: "identity/codes";
+            actions: components["schemas"]["ContractGrantStatementRuntimeCreate"][];
+        };
+        /** @description Create a grant on `channels/bindings`. */
+        ContractGrantCreateRuntimeVerify: {
+            /** @enum {string} */
+            on: "channels/bindings";
+            actions: components["schemas"]["ContractGrantStatementRuntimeVerify"][];
+        };
+        /** @description Create a grant on `payments/transactions`. */
+        ContractGrantCreateRuntimeRetry: {
+            /** @enum {string} */
+            on: "payments/transactions";
+            actions: components["schemas"]["ContractGrantStatementRuntimeRetry"][];
+        };
+        /** @description Create a grant on `records`. */
+        ContractGrantCreateRuntimeAssignOwner: {
+            /** @enum {string} */
+            on: "records";
+            actions: components["schemas"]["ContractGrantStatementRuntimeAssignOwner"][];
+        };
         /** @description Create a grant on `system`. */
-        ContractGrantCreateSystem: {
+        ContractGrantCreateRuntimeImportTenantDataPromoteContract: {
             /** @enum {string} */
             on: "system";
-            actions: components["schemas"]["ContractGrantStatementSystem"][];
+            actions: components["schemas"]["ContractGrantStatementRuntimeImportTenantDataPromoteContract"][];
         };
         /**
          * @description `POST /contract/authorization/{role}` — the one verb that reads its on-path out of the
-         *     body. A `oneOf` per family because which actions are legal is a function of `on`.
+         *     body. A `oneOf` per family because which actions are legal is a function of `on`; the
+         *     runtime resources take one branch per set of verbs, since each resource admits its own.
          *
          *     `on` speaks the AUTHORED vocabulary, one spelling: `llm_services`, not
          *     `llm-services`. The contract spells names in snake_case and URLs in kebab-case, and
          *     a request body is not a URL, so `llm-services` is refused and the reply echoes
          *     `{"on":"llm_services"}`.
          */
-        ContractGrantCreateBody: components["schemas"]["ContractGrantCreateConfig"] | components["schemas"]["ContractGrantCreateRecords"] | components["schemas"]["ContractGrantCreateFlows"] | components["schemas"]["ContractGrantCreateLlmServices"] | components["schemas"]["ContractGrantCreateMcp"] | components["schemas"]["ContractGrantCreateSystem"];
+        ContractGrantCreateBody: components["schemas"]["ContractGrantCreateConfig"] | components["schemas"]["ContractGrantCreateRecords"] | components["schemas"]["ContractGrantCreateFlows"] | components["schemas"]["ContractGrantCreateLlmServices"] | components["schemas"]["ContractGrantCreateMcp"] | components["schemas"]["ContractGrantCreateRuntimeRead"] | components["schemas"]["ContractGrantCreateRuntimeUpdate"] | components["schemas"]["ContractGrantCreateRuntimeReadAnswer"] | components["schemas"]["ContractGrantCreateRuntimeReadUpdateProviders"] | components["schemas"]["ContractGrantCreateRuntimeReadUpdate"] | components["schemas"]["ContractGrantCreateRuntimeCreate"] | components["schemas"]["ContractGrantCreateRuntimeVerify"] | components["schemas"]["ContractGrantCreateRuntimeRetry"] | components["schemas"]["ContractGrantCreateRuntimeAssignOwner"] | components["schemas"]["ContractGrantCreateRuntimeImportTenantDataPromoteContract"];
         /** @description One precondition of an action. Open to extra keys. The `op` vocabulary is CLOSED. Every operator asks about RECORDS. */
         ContractActionPrecondition: {
             /** @enum {string} */
@@ -4822,7 +6094,7 @@ export interface components {
         ContractApprovedBy: "nobody" | "actor" | "others";
         /** @description With `approved_by: others` only: how many DISTINCT signers must approve before the write is carried out (default 1). One rejection rejects it, and the actor never counts. */
         ContractApprovers: number;
-        /** @description With `approved_by: others` only: how long the request may stay pending, in seconds. Past it the request is `expired` and nobody can decide it, and a run waiting on it is abandoned. Absent: no deadline. */
+        /** @description With `approved_by: others` only: how long the request may stay pending, in seconds, at most thirty days. Past it the request is `expired` and nobody can decide it, and a run waiting on it is abandoned. Absent: 604800 (seven days). */
         ContractApprovalTimeout: number;
         /** @description With `approved_by: others` only: how often a still-pending request is announced again (`approval.requested` with `reminder: n`), in seconds. Must be shorter than `approval_timeout_seconds` when both are set, a cross-field rule the surface enforces and this schema cannot state. */
         ContractApprovalReminder: number;
@@ -4884,7 +6156,7 @@ export interface components {
             entity_name: string;
             role: string;
             /** @enum {string} */
-            action: "create" | "read" | "update" | "delete" | "list" | "assign_owner" | "sync" | "approve" | "availability";
+            action: "create" | "read" | "update" | "delete" | "list" | "assign_owner" | "sync" | "approve" | "availability" | "erase";
             fields?: string[];
             conditions?: {
                 [key: string]: unknown;
@@ -4902,10 +6174,12 @@ export interface components {
         };
         EnvelopeGrant: {
             /** @enum {string} */
-            kind: "section" | "system";
-            target: string | null;
+            kind: "section" | "runtime";
+            /** @description Section name for kind=section; the runtime resource's path for kind=runtime. */
+            target: string;
             action: string;
-            conditions?: unknown;
+            /** @description The providers a runtime grant of the envelope carries. Absent or `null` is every provider. */
+            providers?: string[] | null;
         };
         OwnerCeiling: {
             ownerRoleNames: string[];
@@ -5506,7 +6780,7 @@ export interface components {
             entity: string;
             /** @enum {string} */
             actor_is?: "owner" | "any" | "other";
-            condition?: string;
+            when?: components["schemas"]["EventRuleWhen"];
             do: components["schemas"]["EventRuleEffects"];
         };
         RecordUpdatedRuleRecord: {
@@ -5521,7 +6795,7 @@ export interface components {
             fields?: string[];
             /** @enum {string} */
             actor_is?: "owner" | "any" | "other";
-            condition?: string;
+            when?: components["schemas"]["EventRuleWhen"];
             do: components["schemas"]["EventRuleEffects"];
         };
         RecordDeletedRuleRecord: {
@@ -5535,10 +6809,10 @@ export interface components {
             entity: string;
             /** @enum {string} */
             actor_is?: "owner" | "any" | "other";
-            condition?: string;
+            when?: components["schemas"]["EventRuleWhen"];
             do: components["schemas"]["EventRuleEffects"];
         };
-        /** @description Fires once per record at `field + offset`: `field` is a stored `datetime` or `date` of the entity, `offset` a signed fixed-length ISO-8601 span (`-PT24H`, `+P1D`). */
+        /** @description Fires for a record of `entity` when it is due, by EXACTLY ONE of two clocks. `field` and `offset`: once per record at `field + offset`, where `field` is a stored `datetime` or `date` of the entity and `offset` a signed fixed-length ISO-8601 span (`-PT24H`, `+P1D`). `schedule`: at every slot of that declared schedule, once for each live record its `when` is true on, judged for the slot's date (`as_of`); the effects' payloads read the slot as `event.<key>`. */
         RecordDueRuleRecord: {
             tenant_name: string;
             name: components["schemas"]["EventRuleName"];
@@ -5548,9 +6822,10 @@ export interface components {
              */
             on: "record.due";
             entity: string;
-            field: string;
-            offset: string;
-            condition?: string;
+            field?: string;
+            offset?: string;
+            schedule?: string;
+            when?: components["schemas"]["EventRuleWhen"];
             do: components["schemas"]["EventRuleEffects"];
         };
         /** @description FLATTENED — one rule per transition, `from`/`to` on the rule itself. There is no `transitions[]` array. */
@@ -5566,7 +6841,7 @@ export interface components {
             field: string;
             from: string;
             to: string;
-            condition?: string;
+            when?: components["schemas"]["EventRuleWhen"];
             do: components["schemas"]["EventRuleEffects"];
         };
         /** @description An approval request was RAISED on `entity` — an approval is pending — on any door, in the same transaction as the request. It selects with EXACTLY ONE of `field` or `verb`. `field` reaches transition requests on that state field, and `from`/`to` narrow it to one transition (absent, any transition of the field). `verb` reaches write requests: a create, update or delete a headless run held because a `confirm` guard asked for a human and nobody was present. It takes NO `condition` (the REST door raises a request without reading the record) and its effects are webhooks only. For a `field` rule a webhook's `payload.include` may name only `approval_request_id`, `id` (the record), `entity`, `field`, `from`, `to`, `required_roles`, `reason`, `link` — the dashboard page of that one request, which requires a session to open and grants nothing by itself — and `reminder`, `n` when an transition's `remind_every_seconds` announces the still-pending request again (absent on the raise). For a `verb` rule: `approval_request_id`, `id` (not on a `create`, which has no record yet), `entity`, `verb`, `guards` (the guards that asked, each `{ name, deciders }`: approving needs one of every guard's `deciders`), `required_roles` (their union, who may see and reject it), `link` and `reminder`. */
@@ -5621,6 +6896,8 @@ export interface components {
             do: components["schemas"]["EventRuleEffects"];
         };
         EventRuleRecord: components["schemas"]["RecordCreatedRuleRecord"] | components["schemas"]["RecordUpdatedRuleRecord"] | components["schemas"]["RecordDeletedRuleRecord"] | components["schemas"]["RecordDueRuleRecord"] | components["schemas"]["StateTransitionedRuleRecord"] | components["schemas"]["ApprovalRequestedRuleRecord"] | components["schemas"]["ApprovalExpiredRuleRecord"] | components["schemas"]["SystemEventRuleRecord"];
+        /** @description Which records the rule takes: the name of ONE boolean field of `entity`, stored or computed, never an expression. The rule takes a record when the field is `true`; one that is anything else, or that does not compute, is not taken. The field reads no `actor`, and `as_of` in it is the day the occurrence happened, or the slot's date under a `schedule`. */
+        EventRuleWhen: string;
         /** @description A dotted snake_case slug. A strict superset of the generic slug: dots separate segments, e.g. `environment.requested`. At most 128 characters, and an over-long name is refused identically by a contract publish and by this route. */
         EventRuleName: string;
         /**
@@ -5642,7 +6919,7 @@ export interface components {
             entity: string;
             /** @enum {string} */
             actor_is?: "owner" | "any" | "other";
-            condition?: string;
+            when?: components["schemas"]["EventRuleWhen"];
             do: components["schemas"]["EventRuleEffects"];
         };
         RecordUpdatedRuleWrite: {
@@ -5658,7 +6935,7 @@ export interface components {
             fields?: string[];
             /** @enum {string} */
             actor_is?: "owner" | "any" | "other";
-            condition?: string;
+            when?: components["schemas"]["EventRuleWhen"];
             do: components["schemas"]["EventRuleEffects"];
         };
         RecordDeletedRuleWrite: {
@@ -5673,25 +6950,29 @@ export interface components {
             entity: string;
             /** @enum {string} */
             actor_is?: "owner" | "any" | "other";
-            condition?: string;
+            when?: components["schemas"]["EventRuleWhen"];
             do: components["schemas"]["EventRuleEffects"];
         };
-        /** @description Fires once per record at `field + offset`: `field` is a stored `datetime` or `date` of the entity, `offset` a signed fixed-length ISO-8601 span (`-PT24H`, `+P1D`). */
+        /** @description Fires for a record of `entity` when it is due, by EXACTLY ONE of two clocks. `field` and `offset`: once per record at `field + offset`, where `field` is a stored `datetime` or `date` of the entity and `offset` a signed fixed-length ISO-8601 span (`-PT24H`, `+P1D`). `schedule`: at every slot of that declared schedule, once for each live record its `when` is true on, judged for the slot's date (`as_of`); the effects' payloads read the slot as `event.<key>`. */
         RecordDueRuleWrite: {
             /** @description IDENTITY ECHO — refused when it disagrees. */
             tenant_name?: string;
             name: components["schemas"]["EventRuleName"];
+            /** @enum {string} */
+            on: "record.due";
+            entity: string;
+            field?: string;
+            offset?: string;
+            schedule?: string;
+            when?: components["schemas"]["EventRuleWhen"];
+            do: components["schemas"]["EventRuleEffects"];
+        } & ((unknown | unknown) & {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             on: "record.due";
-            entity: string;
-            field: string;
-            offset: string;
-            condition?: string;
-            do: components["schemas"]["EventRuleEffects"];
-        };
+        });
         StateTransitionedRuleWrite: {
             /** @description IDENTITY ECHO — refused when it disagrees. */
             tenant_name?: string;
@@ -5705,7 +6986,7 @@ export interface components {
             field: string;
             from: string;
             to: string;
-            condition?: string;
+            when?: components["schemas"]["EventRuleWhen"];
             do: components["schemas"]["EventRuleEffects"];
         };
         /** @description See `ApprovalRequestedRuleRecord`. */
@@ -5797,9 +7078,10 @@ export interface components {
             fields?: string[] | null;
             /** @enum {string|null} */
             actor_is?: "owner" | "any" | "other" | null;
+            when?: string | null;
             condition?: string | null;
             do?: components["schemas"]["EventRuleEffects"];
-        } & (unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown);
+        } & (unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown);
         /**
          * @description A flat `{success}` acknowledgement carrying no `data` — deliberately NOT
          *     the canonical `SuccessEnvelope`, so the transport returns it whole.
@@ -5871,7 +7153,7 @@ export interface components {
          *     refused with a 400 naming it rather than dropped: the credential's lifetime
          *     and its tenant are not the caller's to state.
          */
-        ChannelCredentialIssueRequest: {
+        ChannelKeyIssueRequest: {
             /** @description A channel already declared in the tenant contract. */
             channel_name: components["schemas"]["ContractChannelName"];
         };
@@ -6089,7 +7371,7 @@ export interface components {
         /**
          * @description A channel's identifier — KEBAB-case, a different rule from `ContractSlug` and not a variant of it. `maxLength` is the stored width, not a policy.
          *     EVERY SITE THAT NAMES THIS COMPONENT JUDGES THE VALUE WITH `ChannelNameSchema` AND ANSWERS 400: both write routes, `ChannelNamePath` and the credential list's `channel_name` filter. The two lookups once read the value unparsed, so a reserved or malformed name answered 404 on the path and `200 {credentials: []}` on the filter while this component called it invalid. An absent or empty filter is no filter.
-         *     THE RESERVED NAMES ARE PUBLISHED AND EVERY SITE REFUSES THEM, as a contract publish refuses the same channel in YAML. `system`, `conversation` and `event` are mechanism/origin words; `credentials` is also a route segment, since `GET /contract/channels/credentials` is the credential list.
+         *     THE RESERVED NAMES ARE PUBLISHED AND EVERY SITE REFUSES THEM, as a contract publish refuses the same channel in YAML. `system`, `conversation` and `event` are mechanism/origin words; `keys` is the section `channels/keys` and a route segment, since `GET /contract/channels/keys` is the list of a channel's ingress keys; `directives` and `bindings` are the runtime resources `channels/directives` and `channels/bindings`; `credentials` is the path that section had, which no channel may take.
          *     `namespaces` AND `transports` ARE ORDINARY CHANNEL NAMES.
          */
         ContractChannelName: string;
@@ -6200,13 +7482,6 @@ export interface components {
             name: components["schemas"]["ContractEntityName"] & unknown;
             /** @description The entity's primary label field. It names a FIELD, so it follows the field-name rule (`ContractFieldName`: the slug class, at most 32 characters). `null` clears it, as an ARM of the `oneOf` rather than a sibling `type` array — the spelling `binding` explains, because the sibling one beside a composition generates a type no value inhabits. */
             display_field?: null | components["schemas"]["ContractFieldName"];
-            semantic_triggers?: string[] | null;
-            /** @description Closed — an unknown key is refused with 400. */
-            tool_hints?: {
-                when_to_use?: string;
-                when_not_to_use?: string;
-                prerequisites?: string;
-            } | null;
             checks?: components["schemas"]["ContractEntityCheck"][] | null;
             /** @description The order a list of this entity comes back in when its caller names none, first entry deciding first: the runtime list's own `sort` shape. `null` clears it, and a list goes back to `created_at` newest first. Whether each `field` can be ordered by — declared on the entity, stored, not a JSON document — is a question about the whole contract, so it is answered at publish and not here; this surface judges the shape, and refuses a field named twice. */
             default_sort?: {
@@ -6223,7 +7498,7 @@ export interface components {
         };
         /**
          * @description `PUT /contract/entities/{entity_name}`. Same closed key set as the patch body, and EVERY mutable field is REQUIRED — a body that omits one is refused with 400 naming it.
-         *     WHY A REPLACE DEMANDS THE KEYS RATHER THAN CLEARING WHAT IT OMITS. No read on this surface round-trips: `ContractEntityDetail` returns none of `display_field`, `semantic_triggers`, `tool_hints` or `checks`. A caller therefore cannot GET-edit-PUT, and clear-by-omission would destroy an entity's write-time `checks` with nothing in any response to show it and no way to restore them short of republishing the contract. `null` still clears, explicitly.
+         *     WHY A REPLACE DEMANDS THE KEYS RATHER THAN CLEARING WHAT IT OMITS. No read on this surface round-trips: `ContractEntityDetail` returns neither `display_field` nor `checks`. A caller therefore cannot GET-edit-PUT, and clear-by-omission would destroy an entity's write-time `checks` with nothing in any response to show it and no way to restore them short of republishing the contract. `null` still clears, explicitly.
          *     `name` is the PATH identity; a body may repeat it and is refused when it disagrees.
          */
         ContractEntityReplaceBody: {
@@ -6231,13 +7506,6 @@ export interface components {
             name?: string;
             /** @description The entity's primary label field. It names a FIELD, so it follows the field-name rule (`ContractFieldName`: the slug class, at most 32 characters). `null` clears it, as an ARM of the `oneOf` rather than a sibling `type` array — the spelling `binding` explains, because the sibling one beside a composition generates a type no value inhabits. */
             display_field: null | components["schemas"]["ContractFieldName"];
-            semantic_triggers: string[] | null;
-            /** @description Closed — an unknown key is refused with 400. */
-            tool_hints: {
-                when_to_use?: string;
-                when_not_to_use?: string;
-                prerequisites?: string;
-            } | null;
             checks: components["schemas"]["ContractEntityCheck"][] | null;
             /** @description The order a list of this entity comes back in when its caller names none, first entry deciding first: the runtime list's own `sort` shape. `null` clears it, and a list goes back to `created_at` newest first. Whether each `field` can be ordered by — declared on the entity, stored, not a JSON document — is a question about the whole contract, so it is answered at publish and not here; this surface judges the shape, and refuses a field named twice. */
             default_sort: {
@@ -6261,13 +7529,6 @@ export interface components {
             name?: string;
             /** @description The entity's primary label field. It names a FIELD, so it follows the field-name rule (`ContractFieldName`: the slug class, at most 32 characters). `null` clears it, as an ARM of the `oneOf` rather than a sibling `type` array — the spelling `binding` explains, because the sibling one beside a composition generates a type no value inhabits. */
             display_field?: null | components["schemas"]["ContractFieldName"];
-            semantic_triggers?: string[] | null;
-            /** @description Closed — an unknown key is refused with 400. */
-            tool_hints?: {
-                when_to_use?: string;
-                when_not_to_use?: string;
-                prerequisites?: string;
-            } | null;
             checks?: components["schemas"]["ContractEntityCheck"][] | null;
             /** @description The order a list of this entity comes back in when its caller names none, first entry deciding first: the runtime list's own `sort` shape. `null` clears it, and a list goes back to `created_at` newest first. Whether each `field` can be ordered by — declared on the entity, stored, not a JSON document — is a question about the whole contract, so it is answered at publish and not here; this surface judges the shape, and refuses a field named twice. */
             default_sort?: {
@@ -6281,7 +7542,7 @@ export interface components {
             subject_field?: null | components["schemas"]["ContractFieldName"];
             /** @description Who writes this entity's records and whether it holds one, the whole block: `null` is the default, written by grants, many records. What its writer refuses is answered at publish. */
             records?: null | components["schemas"]["ContractEntityRecords"];
-        } & (unknown | unknown | unknown | unknown | unknown | unknown | unknown | unknown);
+        } & (unknown | unknown | unknown | unknown | unknown | unknown);
         /** @description How a computed field is derived. `strategy` is `write` when omitted (the value is computed when the record is written and stored), and `cache` is `true` when omitted. A key this block does not declare is accepted and dropped: the field is stored as the authoring schema parsed it. A computed field is never required: `compute` beside `is_required: true` is refused with 400, a rule on a sibling this block cannot state. */
         ContractFieldCompute: {
             expression: string;
@@ -7049,6 +8310,41 @@ export interface components {
                 "application/json": components["schemas"]["SuccessEnvelope"];
             };
         };
+        /**
+         * @description A role's grant on one runtime resource, `{on, actions, version}`. `version` is opaque and
+         *     compared for equality only: what `If-Match` states for this grant, in quotes.
+         */
+        RuntimeGrantRead: {
+            headers: {
+                /** @description The grant's version as a strong entity tag, `"<version>"`. What `If-Match` states. */
+                ETag?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessEnvelope"] & {
+                    data: components["schemas"]["ContractGrantOnRuntime"];
+                };
+            };
+        };
+        /**
+         * @description The grant on a runtime resource was removed (`message`), or the named verbs were, and `data`
+         *     is what remains: `{on, actions, version}`, or `{on, actions: []}` with no version when
+         *     nothing is left.
+         */
+        RuntimeGrantRemoved: {
+            headers: {
+                /** @description The version of what remains, as a strong entity tag. Absent when nothing remains. */
+                ETag?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessEnvelope"] & {
+                    data: {
+                        message: string;
+                    } | components["schemas"]["ContractGrantOnRuntime"];
+                };
+            };
+        };
         /** @description `grant_version_required`: the write stated no `If-Match`. Read the grant, and send its version. */
         GrantVersionRequired: {
             headers: {
@@ -7254,7 +8550,7 @@ export interface components {
          * @description The credential's `jti` — its stable identity. It is never a directive's
          *     lease: each claim of a directive mints its own.
          */
-        ChannelCredentialJtiPath: string;
+        ChannelKeyJtiPath: string;
         RequestId: string;
         /**
          * @description The version this write was computed from, as the strong entity tag a read of the grant
@@ -7310,9 +8606,54 @@ export interface components {
                 "application/json": components["schemas"]["ContractGrantFlowsBody"];
             };
         };
-        ContractGrantSystem: {
+        ContractGrantRuntimeRead: {
             content: {
-                "application/json": components["schemas"]["ContractGrantSystemBody"];
+                "application/json": components["schemas"]["ContractGrantRuntimeReadBody"];
+            };
+        };
+        ContractGrantRuntimeUpdate: {
+            content: {
+                "application/json": components["schemas"]["ContractGrantRuntimeUpdateBody"];
+            };
+        };
+        ContractGrantRuntimeReadAnswer: {
+            content: {
+                "application/json": components["schemas"]["ContractGrantRuntimeReadAnswerBody"];
+            };
+        };
+        ContractGrantRuntimeReadUpdateProviders: {
+            content: {
+                "application/json": components["schemas"]["ContractGrantRuntimeReadUpdateProvidersBody"];
+            };
+        };
+        ContractGrantRuntimeReadUpdate: {
+            content: {
+                "application/json": components["schemas"]["ContractGrantRuntimeReadUpdateBody"];
+            };
+        };
+        ContractGrantRuntimeCreate: {
+            content: {
+                "application/json": components["schemas"]["ContractGrantRuntimeCreateBody"];
+            };
+        };
+        ContractGrantRuntimeVerify: {
+            content: {
+                "application/json": components["schemas"]["ContractGrantRuntimeVerifyBody"];
+            };
+        };
+        ContractGrantRuntimeRetry: {
+            content: {
+                "application/json": components["schemas"]["ContractGrantRuntimeRetryBody"];
+            };
+        };
+        ContractGrantRuntimeAssignOwner: {
+            content: {
+                "application/json": components["schemas"]["ContractGrantRuntimeAssignOwnerBody"];
+            };
+        };
+        ContractGrantRuntimeImportTenantDataPromoteContract: {
+            content: {
+                "application/json": components["schemas"]["ContractGrantRuntimeImportTenantDataPromoteContractBody"];
             };
         };
         ContractGrantLlmServices: {
@@ -11070,7 +12411,7 @@ export interface operations {
             428: components["responses"]["GrantVersionRequired"];
         };
     };
-    getGrantOnChannelsCredentials: {
+    getGrantOnChannelsKeys: {
         parameters: {
             query?: {
                 /**
@@ -11100,7 +12441,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    putGrantOnChannelsCredentials: {
+    putGrantOnChannelsKeys: {
         parameters: {
             query?: never;
             header: {
@@ -11165,7 +12506,7 @@ export interface operations {
             428: components["responses"]["GrantVersionRequired"];
         };
     };
-    deleteGrantOnChannelsCredentials: {
+    deleteGrantOnChannelsKeys: {
         parameters: {
             query?: {
                 /**
@@ -11239,241 +12580,7 @@ export interface operations {
             428: components["responses"]["GrantVersionRequired"];
         };
     };
-    patchGrantOnChannelsCredentials: {
-        parameters: {
-            query?: never;
-            header: {
-                /**
-                 * @description The write's idempotency key, 64 lowercase hex characters the caller
-                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
-                 *     attempt). The contract plane holds it in its own ledger, by the same
-                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
-                 *     under one key by one actor, on one operation and subject, is carried
-                 *     out once. An API key's create and a channel credential's issue answer
-                 *     a secret kept only as a digest, so a replay of either answers `409
-                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
-                 *     nothing; the next step is a new request under a new key. A channel
-                 *     credential's revoke, whose subject is the `jti` its path names,
-                 *     answers the credential as it now stands, where an unkeyed second
-                 *     revoke is refused `400`. An API key's revoke declares the header and
-                 *     needs no ledger: every attempt answers the key as it stands. A
-                 *     decision on a publication (an approval, a rejection, a withdrawal),
-                 *     whose subject is the publication its path names, answers the
-                 *     publication as it now stands, `deduplicated: true`. A draft's
-                 *     publication, whose subject is the caller (the draft is theirs),
-                 *     answers what the first answered, `deduplicated: true`; so do a
-                 *     batch and a document's publish or apply, each scoped to the caller
-                 *     alone, save what no store holds (a batch's per-operation
-                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
-                 *     An edit of the caller's draft (every granular contract write
-                 *     that is not operational), scoped to the caller and to the edit's
-                 *     method and path, is recorded once and answers the section it
-                 *     wrote as it now stands — the read its path serves, a create's on
-                 *     the item its body names — `deduplicated: true`, and `data: null`
-                 *     once that section no longer stands (`DraftEditReplay`). A metadata
-                 *     write takes no key. A failed
-                 *     write holds no key, so it can be sent again under it. A key is held
-                 *     for an identified caller. A malformed one is refused `400
-                 *     idempotency_key_invalid` before anything else is judged. Declaring
-                 *     this header is what tells a client it may send the operation again
-                 *     after a `5xx` or a lost answer.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-                /**
-                 * @description The version this write was computed from, as the strong entity tag a read of the grant
-                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
-                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
-                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
-                 *     one version, and is a 400.
-                 */
-                "If-Match": components["parameters"]["GrantIfMatch"];
-            };
-            path: {
-                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
-                role: components["schemas"]["ContractRoleName"];
-            };
-            cookie?: never;
-        };
-        requestBody: components["requestBodies"]["ContractGrantConfig"];
-        responses: {
-            200: components["responses"]["GrantRead"];
-            400: components["responses"]["BadRequest"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            412: components["responses"]["GrantVersionMismatch"];
-            428: components["responses"]["GrantVersionRequired"];
-        };
-    };
-    getGrantOnApiKeys: {
-        parameters: {
-            query?: {
-                /**
-                 * @description Locale for semantic content (labels, descriptions) in the response.
-                 *
-                 *     Resolution order:
-                 *       1. This query parameter (if present and supported).
-                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
-                 *       3. The canonical locale (`en`).
-                 *
-                 *     Unsupported values produce a 400 response.
-                 */
-                locale?: components["parameters"]["Locale"];
-            };
-            header?: never;
-            path: {
-                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
-                role: components["schemas"]["ContractRoleName"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["GrantRead"];
-            400: components["responses"]["UnsupportedLocaleError"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    putGrantOnApiKeys: {
-        parameters: {
-            query?: never;
-            header: {
-                /**
-                 * @description The write's idempotency key, 64 lowercase hex characters the caller
-                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
-                 *     attempt). The contract plane holds it in its own ledger, by the same
-                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
-                 *     under one key by one actor, on one operation and subject, is carried
-                 *     out once. An API key's create and a channel credential's issue answer
-                 *     a secret kept only as a digest, so a replay of either answers `409
-                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
-                 *     nothing; the next step is a new request under a new key. A channel
-                 *     credential's revoke, whose subject is the `jti` its path names,
-                 *     answers the credential as it now stands, where an unkeyed second
-                 *     revoke is refused `400`. An API key's revoke declares the header and
-                 *     needs no ledger: every attempt answers the key as it stands. A
-                 *     decision on a publication (an approval, a rejection, a withdrawal),
-                 *     whose subject is the publication its path names, answers the
-                 *     publication as it now stands, `deduplicated: true`. A draft's
-                 *     publication, whose subject is the caller (the draft is theirs),
-                 *     answers what the first answered, `deduplicated: true`; so do a
-                 *     batch and a document's publish or apply, each scoped to the caller
-                 *     alone, save what no store holds (a batch's per-operation
-                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
-                 *     An edit of the caller's draft (every granular contract write
-                 *     that is not operational), scoped to the caller and to the edit's
-                 *     method and path, is recorded once and answers the section it
-                 *     wrote as it now stands — the read its path serves, a create's on
-                 *     the item its body names — `deduplicated: true`, and `data: null`
-                 *     once that section no longer stands (`DraftEditReplay`). A metadata
-                 *     write takes no key. A failed
-                 *     write holds no key, so it can be sent again under it. A key is held
-                 *     for an identified caller. A malformed one is refused `400
-                 *     idempotency_key_invalid` before anything else is judged. Declaring
-                 *     this header is what tells a client it may send the operation again
-                 *     after a `5xx` or a lost answer.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-                /**
-                 * @description The version this write was computed from, as the strong entity tag a read of the grant
-                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
-                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
-                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
-                 *     one version, and is a 400.
-                 */
-                "If-Match": components["parameters"]["GrantIfMatch"];
-            };
-            path: {
-                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
-                role: components["schemas"]["ContractRoleName"];
-            };
-            cookie?: never;
-        };
-        requestBody: components["requestBodies"]["ContractGrantConfig"];
-        responses: {
-            200: components["responses"]["GrantRead"];
-            400: components["responses"]["BadRequest"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            412: components["responses"]["GrantVersionMismatch"];
-            428: components["responses"]["GrantVersionRequired"];
-        };
-    };
-    deleteGrantOnApiKeys: {
-        parameters: {
-            query?: {
-                /**
-                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
-                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
-                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
-                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
-                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
-                 */
-                actions?: components["parameters"]["GrantActionsToRemove"];
-            };
-            header: {
-                /**
-                 * @description The write's idempotency key, 64 lowercase hex characters the caller
-                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
-                 *     attempt). The contract plane holds it in its own ledger, by the same
-                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
-                 *     under one key by one actor, on one operation and subject, is carried
-                 *     out once. An API key's create and a channel credential's issue answer
-                 *     a secret kept only as a digest, so a replay of either answers `409
-                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
-                 *     nothing; the next step is a new request under a new key. A channel
-                 *     credential's revoke, whose subject is the `jti` its path names,
-                 *     answers the credential as it now stands, where an unkeyed second
-                 *     revoke is refused `400`. An API key's revoke declares the header and
-                 *     needs no ledger: every attempt answers the key as it stands. A
-                 *     decision on a publication (an approval, a rejection, a withdrawal),
-                 *     whose subject is the publication its path names, answers the
-                 *     publication as it now stands, `deduplicated: true`. A draft's
-                 *     publication, whose subject is the caller (the draft is theirs),
-                 *     answers what the first answered, `deduplicated: true`; so do a
-                 *     batch and a document's publish or apply, each scoped to the caller
-                 *     alone, save what no store holds (a batch's per-operation
-                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
-                 *     An edit of the caller's draft (every granular contract write
-                 *     that is not operational), scoped to the caller and to the edit's
-                 *     method and path, is recorded once and answers the section it
-                 *     wrote as it now stands — the read its path serves, a create's on
-                 *     the item its body names — `deduplicated: true`, and `data: null`
-                 *     once that section no longer stands (`DraftEditReplay`). A metadata
-                 *     write takes no key. A failed
-                 *     write holds no key, so it can be sent again under it. A key is held
-                 *     for an identified caller. A malformed one is refused `400
-                 *     idempotency_key_invalid` before anything else is judged. Declaring
-                 *     this header is what tells a client it may send the operation again
-                 *     after a `5xx` or a lost answer.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-                /**
-                 * @description The version this write was computed from, as the strong entity tag a read of the grant
-                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
-                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
-                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
-                 *     one version, and is a 400.
-                 */
-                "If-Match": components["parameters"]["GrantIfMatch"];
-            };
-            path: {
-                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
-                role: components["schemas"]["ContractRoleName"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["GrantRead"];
-            400: components["responses"]["BadRequest"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            412: components["responses"]["GrantVersionMismatch"];
-            428: components["responses"]["GrantVersionRequired"];
-        };
-    };
-    patchGrantOnApiKeys: {
+    patchGrantOnChannelsKeys: {
         parameters: {
             query?: never;
             header: {
@@ -12410,6 +13517,240 @@ export interface operations {
         };
     };
     patchGrantOnIdentity: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantConfig"];
+        responses: {
+            200: components["responses"]["GrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnIdentityKeys: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["GrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnIdentityKeys: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantConfig"];
+        responses: {
+            200: components["responses"]["GrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnIdentityKeys: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["GrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnIdentityKeys: {
         parameters: {
             query?: never;
             header: {
@@ -13918,6 +15259,4686 @@ export interface operations {
             428: components["responses"]["GrantVersionRequired"];
         };
     };
+    getGrantOnAuditTraces: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnAuditTraces: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeRead"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnAuditTraces: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnAuditTraces: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeRead"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnAuditRefusals: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnAuditRefusals: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeUpdate"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnAuditRefusals: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnAuditRefusals: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeUpdate"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnAuditCheckpoints: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnAuditCheckpoints: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeRead"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnAuditCheckpoints: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnAuditCheckpoints: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeRead"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnAuditCoverage: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnAuditCoverage: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeRead"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnAuditCoverage: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnAuditCoverage: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeRead"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnFlowsInstances: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnFlowsInstances: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeReadAnswer"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnFlowsInstances: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnFlowsInstances: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeReadAnswer"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnSchedulesFirings: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnSchedulesFirings: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeRead"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnSchedulesFirings: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnSchedulesFirings: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeRead"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnRolesAssignments: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnRolesAssignments: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeUpdate"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnRolesAssignments: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnRolesAssignments: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeUpdate"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnCredentialsLlmService: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnCredentialsLlmService: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeReadUpdateProviders"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnCredentialsLlmService: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnCredentialsLlmService: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeReadUpdateProviders"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnCredentialsEmbeddingService: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnCredentialsEmbeddingService: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeReadUpdateProviders"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnCredentialsEmbeddingService: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnCredentialsEmbeddingService: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeReadUpdateProviders"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnCredentialsMcpServer: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnCredentialsMcpServer: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeReadUpdate"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnCredentialsMcpServer: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnCredentialsMcpServer: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeReadUpdate"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnCredentialsPaymentService: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnCredentialsPaymentService: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeReadUpdate"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnCredentialsPaymentService: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnCredentialsPaymentService: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeReadUpdate"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnCredentialsIdentityUpstream: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnCredentialsIdentityUpstream: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeReadUpdate"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnCredentialsIdentityUpstream: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnCredentialsIdentityUpstream: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeReadUpdate"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnCredentialsChannel: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnCredentialsChannel: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeReadUpdate"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnCredentialsChannel: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnCredentialsChannel: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeReadUpdate"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnIdentityCodes: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnIdentityCodes: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeCreate"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnIdentityCodes: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnIdentityCodes: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeCreate"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnEventsSubscriptions: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnEventsSubscriptions: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeUpdate"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnEventsSubscriptions: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnEventsSubscriptions: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeUpdate"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnChannelsBindings: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnChannelsBindings: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeVerify"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnChannelsBindings: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnChannelsBindings: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeVerify"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnChannelsDirectives: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnChannelsDirectives: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeRead"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnChannelsDirectives: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnChannelsDirectives: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeRead"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnPaymentsIssues: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnPaymentsIssues: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeRead"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnPaymentsIssues: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnPaymentsIssues: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeRead"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnPaymentsTransactions: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnPaymentsTransactions: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeRetry"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnPaymentsTransactions: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnPaymentsTransactions: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeRetry"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    getGrantOnRecords: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Locale for semantic content (labels, descriptions) in the response.
+                 *
+                 *     Resolution order:
+                 *       1. This query parameter (if present and supported).
+                 *       2. The actor's session-stored preference (JWT claim `preferences.language`).
+                 *       3. The canonical locale (`en`).
+                 *
+                 *     Unsupported values produce a 400 response.
+                 */
+                locale?: components["parameters"]["Locale"];
+            };
+            header?: never;
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["UnsupportedLocaleError"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putGrantOnRecords: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeAssignOwner"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    deleteGrantOnRecords: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Remove only these actions from the grant, under the same per-grant lock a `PATCH` takes. Repeat it to name several
+                 *     (`?actions=update&actions=delete`). Each must be an action of the grant's family, or the
+                 *     request is refused 400 and nothing is removed; an action the grant does not hold is no
+                 *     error. Answered with what remains, `{on, actions, version}`; when nothing remains the grant is
+                 *     gone, `{on, actions: []}` with no version, as a removal without this parameter leaves it. Absent, the whole grant is removed.
+                 */
+                actions?: components["parameters"]["GrantActionsToRemove"];
+            };
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["RuntimeGrantRemoved"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
+    patchGrantOnRecords: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description The version this write was computed from, as the strong entity tag a read of the grant
+                 *     published: `"<version>"`. Compared with the version the grant holds under the grant's lock,
+                 *     on the write's own transaction. A request without it is a 428; one that moved is a 412 that
+                 *     carries the grant as it is now, and nothing is written. `*`, a weak tag or a list names no
+                 *     one version, and is a 400.
+                 */
+                "If-Match": components["parameters"]["GrantIfMatch"];
+            };
+            path: {
+                /** @description Role the grants belong to — a VALUE, mirroring the authored contract shape */
+                role: components["schemas"]["ContractRoleName"];
+            };
+            cookie?: never;
+        };
+        requestBody: components["requestBodies"]["ContractGrantRuntimeAssignOwner"];
+        responses: {
+            200: components["responses"]["RuntimeGrantRead"];
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["GrantVersionMismatch"];
+            428: components["responses"]["GrantVersionRequired"];
+        };
+    };
     getGrantOnSystem: {
         parameters: {
             query?: {
@@ -13942,17 +19963,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The role's grant on `system`. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuccessEnvelope"] & {
-                        data: components["schemas"]["ContractGrantOnSystem"];
-                    };
-                };
-            };
+            200: components["responses"]["RuntimeGrantRead"];
             400: components["responses"]["UnsupportedLocaleError"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -14013,19 +20024,9 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: components["requestBodies"]["ContractGrantSystem"];
+        requestBody: components["requestBodies"]["ContractGrantRuntimeImportTenantDataPromoteContract"];
         responses: {
-            /** @description The role's grant on `system`. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuccessEnvelope"] & {
-                        data: components["schemas"]["ContractGrantOnSystem"];
-                    };
-                };
-            };
+            200: components["responses"]["RuntimeGrantRead"];
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -14099,19 +20100,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The grant was removed (`message`), or the named actions were, and `data` is what remains. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuccessEnvelope"] & {
-                        data: {
-                            message: string;
-                        } | components["schemas"]["ContractGrantOnSystem"];
-                    };
-                };
-            };
+            200: components["responses"]["RuntimeGrantRemoved"];
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -14174,19 +20163,9 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: components["requestBodies"]["ContractGrantSystem"];
+        requestBody: components["requestBodies"]["ContractGrantRuntimeImportTenantDataPromoteContract"];
         responses: {
-            /** @description The role's grant on `system`. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuccessEnvelope"] & {
-                        data: components["schemas"]["ContractGrantOnSystem"];
-                    };
-                };
-            };
+            200: components["responses"]["RuntimeGrantRead"];
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -14846,6 +20825,142 @@ export interface operations {
             200: components["responses"]["OkEnvelope"];
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listLocales: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The languages offered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ContractLocales"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listSchedules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The declared schedules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ContractSchedules"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listLabels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The labels table. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ContractLabelTable"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    putLocaleFile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                locale: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContractLocaleFile"];
+            };
+        };
+        responses: {
+            /** @description How many labels the file set and removed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ContractLocaleFileResult"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getLabel: {
@@ -17443,7 +23558,7 @@ export interface operations {
             422: components["responses"]["UnprocessableEntity"];
         };
     };
-    listChannelCredentials: {
+    listChannelKeys: {
         parameters: {
             query?: {
                 /** @description Filter to one declared channel. */
@@ -17460,7 +23575,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
-    issueChannelCredential: {
+    issueChannelKey: {
         parameters: {
             query?: never;
             header?: {
@@ -17506,7 +23621,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ChannelCredentialIssueRequest"];
+                "application/json": components["schemas"]["ChannelKeyIssueRequest"];
             };
         };
         responses: {
@@ -17549,7 +23664,7 @@ export interface operations {
             };
         };
     };
-    revokeChannelCredential: {
+    revokeChannelKey: {
         parameters: {
             query?: never;
             header?: {
@@ -17595,7 +23710,7 @@ export interface operations {
                  * @description The credential's `jti` — its stable identity. It is never a directive's
                  *     lease: each claim of a directive mints its own.
                  */
-                jti: components["parameters"]["ChannelCredentialJtiPath"];
+                jti: components["parameters"]["ChannelKeyJtiPath"];
             };
             cookie?: never;
         };
@@ -21779,6 +27894,16 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            /**
+             * @description Every operation applied and nothing was published. `stored_records_do_not_fit`: live
+             *     records hold what the contract the batch leaves cannot, and nobody has to approve it.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     draftShow: {
@@ -21941,7 +28066,11 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
-            /** @description draft_refused — an edit in the draft was refused on replay; nothing was published. */
+            /**
+             * @description Nothing was published. `draft_refused`: an edit in the draft was refused on replay;
+             *     `stored_records_do_not_fit`: live records hold what the contract cannot, and nobody has to
+             *     approve it.
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -21974,6 +28103,30 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+        };
+    };
+    countPendingPublications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The count. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: {
+                            count: number;
+                        };
+                    };
+                };
+            };
         };
     };
     publicationGet: {
@@ -22127,6 +28280,101 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    publicationCases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A publication's id; anything that is no UUID names no publication (404). */
+                id: components["parameters"]["PublicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The last run of the publication's cases. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["PublicationCases"];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    publicationCasesRun: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A publication's id; anything that is no UUID names no publication (404). */
+                id: components["parameters"]["PublicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run is waiting for a dry-run slot; read it at `GET /contract/publications/{id}/cases`. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: {
+                            publication: components["schemas"]["Publication"];
+                        };
+                        /** @enum {boolean} */
+                        deduplicated?: true;
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     publicationApprove: {
         parameters: {
             query?: never;
@@ -22199,6 +28447,101 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    publicationActivate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). The contract plane holds it in its own ledger, by the same
+                 *     mechanism as the runtime plane (`http-surface` §3): a write sent again
+                 *     under one key by one actor, on one operation and subject, is carried
+                 *     out once. An API key's create and a channel credential's issue answer
+                 *     a secret kept only as a digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes, issues and voids
+                 *     nothing; the next step is a new request under a new key. A channel
+                 *     credential's revoke, whose subject is the `jti` its path names,
+                 *     answers the credential as it now stands, where an unkeyed second
+                 *     revoke is refused `400`. An API key's revoke declares the header and
+                 *     needs no ledger: every attempt answers the key as it stands. A
+                 *     decision on a publication (an approval, a rejection, a withdrawal),
+                 *     whose subject is the publication its path names, answers the
+                 *     publication as it now stands, `deduplicated: true`. A draft's
+                 *     publication, whose subject is the caller (the draft is theirs),
+                 *     answers what the first answered, `deduplicated: true`; so do a
+                 *     batch and a document's publish or apply, each scoped to the caller
+                 *     alone, save what no store holds (a batch's per-operation
+                 *     `responses`, a document's summary, `diff` and `stripped_grants`).
+                 *     An edit of the caller's draft (every granular contract write
+                 *     that is not operational), scoped to the caller and to the edit's
+                 *     method and path, is recorded once and answers the section it
+                 *     wrote as it now stands — the read its path serves, a create's on
+                 *     the item its body names — `deduplicated: true`, and `data: null`
+                 *     once that section no longer stands (`DraftEditReplay`). A metadata
+                 *     write takes no key. A failed
+                 *     write holds no key, so it can be sent again under it. A key is held
+                 *     for an identified caller. A malformed one is refused `400
+                 *     idempotency_key_invalid` before anything else is judged. Declaring
+                 *     this header is what tells a client it may send the operation again
+                 *     after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A publication's id; anything that is no UUID names no publication (404). */
+                id: components["parameters"]["PublicationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Asked for; `live` says whether the publication went live. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["PublicationActivateResult"];
+                        /** @enum {boolean} */
+                        deduplicated?: true;
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    assistantListSessions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's sessions, most recently active first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["AssistantSessionSummary"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     assistantCreateSession: {
         parameters: {
             query?: never;
@@ -22250,6 +28593,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     assistantListTurns: {

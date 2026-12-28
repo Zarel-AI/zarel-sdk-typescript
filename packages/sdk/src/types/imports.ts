@@ -32,7 +32,8 @@ export interface SnapshotImportFile {
         roles: [string, ...string[]];
     }>;
     records: Record<string, Array<{
-        owner_name: string;
+        /** Omitted: the row is owned by whoever imports it (a `users` row, by the person it describes). */
+        owner_name?: string;
         id?: number;
         created_at?: string;
         data: Record<string, unknown>;

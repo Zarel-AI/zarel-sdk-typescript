@@ -48,6 +48,9 @@ export { ChannelCredentialsResource } from './channel-credentials';
 export type { ChannelCredentialMetadata } from './channel-credentials';
 export { McpCredentialsResource } from './mcp-credentials';
 export { McpConnectionsResource } from './mcp-connections';
+export { RefusalsResource } from './refusals';
+export type { RefusalList, RefusalGroup, RefusalListParams, RefusedWriteCase, RefusedWriteExpectation } from './refusals';
+export { ChannelLinksResource } from './channel-links';
 export type { McpConnection, McpConnectionStart, McpConnectionCallbackInput } from './mcp-connections';
 export { IdentityUpstreamCredentialsResource } from './identity-upstream-credentials';
 export type {

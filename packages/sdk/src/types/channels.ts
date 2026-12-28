@@ -7,6 +7,12 @@
 export interface MintPartyTokenRequest {
     /** The recipient's keyed party pseudonym (64-hex). Channel is implied by the credential. */
     readonly party_ref: string;
+    /**
+     * Where the visitor came from, as a keyed pseudonym of their network address (64-hex, never the
+     * address). State it when your parties are renewed at will, as a browser session is: the limit on
+     * anonymous writes is counted by it. Without it, each party is its own source.
+     */
+    readonly source_ref?: string;
 }
 
 export interface PartyToken {
@@ -51,6 +57,24 @@ export interface ChannelTemplateState {
     readonly locales: ReadonlyArray<ChannelTemplateLocaleState>;
 }
 
+/**
+ * What a directive answers for: a session's turn (a reply), the record a reaction's `message` effect was sent because of,
+ * or the approval request an approver's notice tells of.
+ */
+export type ChannelDirectiveCorrelation =
+    | { readonly session_key: string; readonly turn_seq: number }
+    | { readonly origin: { readonly entity: string; readonly record_id: string; readonly rule: string } }
+    | { readonly approval_notice: { readonly approval_request_id: string; readonly phase: 'raised' | 'reminder' | 'closed' } };
+
+/** One action an approver's notice offers: rendered as a control the person presses, which sends `data` back. */
+export interface ChannelDirectiveApprovalAction {
+    readonly verdict: 'approved' | 'rejected';
+    /** The action's words, in the language the notice was rendered in. */
+    readonly label: string;
+    /** An opaque token minted for this claim of the message, kept by the runtime only as its digest. */
+    readonly data: string;
+}
+
 /** The fetch(=claim) response: the directive metadata PLUS the resolved body. */
 export interface ChannelDirectiveContent {
     readonly id: string;
@@ -66,10 +90,14 @@ export interface ChannelDirectiveContent {
      * variable takes now, in the template's own order.
      */
     readonly template?: ChannelDirectiveTemplate;
-    readonly correlation: { readonly session_key: string; readonly turn_seq: number };
+    readonly correlation: ChannelDirectiveCorrelation;
     readonly deadline_at?: string;
-    /** The reply body to deliver. Audit records keep only the metadata; the body is returned only by this fetch. */
+    /** The body to deliver. Audit records keep only the metadata; the body is returned only by this fetch. */
     readonly content: string;
+    /** The two actions an approver's `raised` or `reminder` notice offers; absent on every other directive. */
+    readonly actions?: readonly [ChannelDirectiveApprovalAction, ChannelDirectiveApprovalAction];
+    /** On an approver's `closed` notice: the provider's id of the earlier notice's message, which this one edits. */
+    readonly replaces?: string;
     /**
      * The address of a person a `message` reaches through a `personal` field of a record, opened at this fetch and handed to the
      * adapter in transit. Held by no directive, log, chain record or edge-custody table; absent for a party the channel already knows.

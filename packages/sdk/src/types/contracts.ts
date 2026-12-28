@@ -88,8 +88,9 @@ export interface SpecSemanticsPublishRequest {
 /** A grant removed by plan-as-ceiling enforcement. */
 export interface StrippedGrant {
     readonly role: string;
-    readonly kind: 'section' | 'system';
-    readonly target: string | null;
+    readonly kind: 'section' | 'runtime';
+    /** Section name for kind='section'; the runtime resource's path for kind='runtime'. */
+    readonly target: string;
     readonly action: string;
     readonly reason: 'envelope_exceeded' | 'owner_role_protected';
 }

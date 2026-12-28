@@ -69,7 +69,7 @@ export type EntityInput = EntityCreateBodyPayload;
  * `PUT /contract/entities/{entity_name}` — a TOTAL declaration.
  *
  * Every mutable property is REQUIRED, and that is not pedantry: no read on this surface returns
- * `display_field`, `semantic_triggers`, `tool_hints` or `checks`, so a caller cannot GET-edit-PUT
+ * `display_field` or `checks`, so a caller cannot GET-edit-PUT
  * and an omitted key read as "clear it" would destroy an entity's write-time verdicts
  * with nothing in any response to show it. `null` clears, explicitly.
  */

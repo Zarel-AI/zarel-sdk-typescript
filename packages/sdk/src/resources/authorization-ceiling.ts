@@ -3,21 +3,21 @@
 // Owner/ceiling envelope introspection.
 //
 // Read-only mirror of `GET /contract/authorizations/ceiling`. The envelope is
-// the tenant's owner role names + the contract-section/system grants they
+// the tenant's owner role names + the contract-section and runtime-resource grants they
 // hold — the ceiling a UI can compare other roles' grants against. The server
 // computes it; the SDK only reads it.
 
 import type { FetchClient } from '../_internal/fetch-client';
 
-export type EnvelopeGrantKind = 'section' | 'system';
+export type EnvelopeGrantKind = 'section' | 'runtime';
 
 export interface EnvelopeGrant {
     readonly kind: EnvelopeGrantKind;
-    /** Section name for kind='section'; null for kind='system'. */
-    readonly target: string | null;
+    /** Section name for kind='section'; the runtime resource's path (`audit/traces`, `system`) for kind='runtime'. */
+    readonly target: string;
     readonly action: string;
-    /** Bounds only (system grants) — not part of grant identity. */
-    readonly conditions?: unknown;
+    /** The providers a runtime grant of the envelope carries: a bound, not part of grant identity. Absent or `null` is every provider. */
+    readonly providers?: ReadonlyArray<string> | null;
 }
 
 export interface OwnerCeilingEnvelope {

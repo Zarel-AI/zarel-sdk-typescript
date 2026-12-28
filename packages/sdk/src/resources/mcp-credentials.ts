@@ -9,7 +9,7 @@
  * the URL and store the token again. Write-only: the token is written through `runtime.credentials.put(kind, name, body)`
  * (kind `mcp_server`), and `get` / `list` return masked metadata only.
  *
- * Authorization: the `manage_credentials` runtime system action. The wire surface returns 404
+ * Authorization: `read` on `credentials/mcp_server` (writes take `update` on it). The wire surface returns 404
  * indistinguishable from "not configured" when unauthorized, and an empty list from `list`.
  */
 

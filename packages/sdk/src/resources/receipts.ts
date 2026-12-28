@@ -14,7 +14,7 @@ import type { Receipt, ReceiptListParams, ReceiptListResponse } from '../types/r
  * Returns a {@link PagePromise}: `await` it for the first page
  * (`{ items, next_cursor }`), or `for await (… of …)` to auto-paginate over
  * every receipt to exhaustion. Each `Receipt` is the CALLER'S OWN governance
- * event (scoped server-side to the token actor — no `view_traces`), carrying
+ * event (scoped server-side to the token actor — no `read` on `audit/traces`), carrying
  * only a non-reversible proof (hash + masked value), never the raw value.
  * Mirrors `client.runtime.audit.list` (the operator, tenant-wide surface).
  */

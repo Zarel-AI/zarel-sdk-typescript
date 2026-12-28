@@ -31,7 +31,7 @@ export type PaymentCredentialMetadata = components['schemas']['PaymentCredential
 /**
  * The tenant's payment provider credentials, one per declared `payments.services[]` entry. Write-only: the runtime
  * forwards both secrets to edge-custody, which seals them, and keeps neither; `list` / `get` answer them masked.
- * Authorization: the `manage_credentials` runtime system action; an unauthorized caller gets a 404 (never a 403)
+ * Authorization: `read` on `credentials/payment_service` (writes take `update` on it); an unauthorized caller gets a 404 (never a 403)
  * and an empty list.
  */
 export class PaymentCredentialsResource {

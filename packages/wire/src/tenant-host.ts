@@ -5,7 +5,9 @@
  * contract plane and Dashboard) and `{tenant}.id.<base>` (its identity provider). `admin` and `id`
  * are the tenant's ZONES: the second label of a zone host, never a label of its own.
  *
- * A tenant's name IS the first label of every host that serves it, and nothing translates it. So the
+ * A tenant's name IS the first label of each of these hosts, and nothing translates it. (A tenant may also
+ * be served at a domain of its own: nginx hands its requests on under the first of these hosts, so no
+ * code reads a tenant from such a name.) So the
  * name's FORM is a DNS label's (RFC 1123): it starts with a letter, ends with a letter or digit, and
  * carries single `-` between its words, never `--` and never `_`. A `_` is refused because a browser
  * drops a CSP host-source that carries one — measured in Chromium and Firefox, which ignored the

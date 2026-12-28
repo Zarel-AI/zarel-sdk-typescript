@@ -3,6 +3,7 @@
 import type { operations } from '../generated/runtime';
 import type {
     AssistantConversationTurnPayload,
+    AssistantSessionSummaryPayload,
     AssistantTurnAcceptedPayload,
     ConfirmationDecisionBodyPayload,
     ConversationConnectionRequiredPayload,
@@ -101,6 +102,13 @@ export type AssistantTurnAccepted = AssistantTurnAcceptedPayload;
 
 /** A stored turn of a contract-assistant session, as its turns read answers it (the newest also names the pending `changeset_id`). */
 export type AssistantConversationTurn = AssistantConversationTurnPayload;
+
+/**
+ * One of the caller's assistant sessions, as the list reads it: `title` is the start of the person's first message on
+ * one line (`null` when it has none), `resumable` whether the conversation can still be taken up, and `changeset_id`
+ * the session's pending changeset when it has one.
+ */
+export type AssistantSessionSummary = AssistantSessionSummaryPayload;
 
 export interface ConversationTurn {
     role: 'user' | 'assistant' | 'system';

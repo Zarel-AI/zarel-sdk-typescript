@@ -13,7 +13,7 @@ export type AnonymousSession = components['schemas']['AnonymousSessionResponse']
  *
  * The operation declares `security: []`, so the transport sends no credential for it and requires
  * none: a client built with no token can open one. What the session may read is what the tenant's
- * contract grants to `public` — for a third party, typically `read_checkpoints` and `read_coverage`.
+ * contract grants to `public` — for a third party, typically `read` on `audit/checkpoints` and `read` on `audit/coverage`.
  * `Zarel.anonymous(…)` builds a client that opens and renews it on its own.
  */
 export class SessionResource {

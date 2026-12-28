@@ -12,7 +12,7 @@ export class SubjectsResource {
 
     /**
      * Erase the data subject whose record is `entity` #`id`, by destroying the key their `personal`
-     * values are sealed under, which nothing undoes. Needs the `erase_subject` system action.
+     * values are sealed under, which nothing undoes. Needs `erase` on `records/<entity>`.
      * A person erased so can no longer sign in. The tenant's owner is refused with `409 tenant_owner`.
      * Idempotent: a retry finishes what an interrupted erasure left.
      */

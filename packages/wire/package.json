@@ -4,13 +4,7 @@
     "private": true,
     "description": "What the platform's wire holds ONCE for both sides of it: a tenant's hosts and name (./tenant-host) and the signing half of a webhook delivery (./webhook-signature). Private, Layer 0: the engine imports it, and the public @zarel-ai/sdk bundles it at build (`inlinedAtBuild`), so no second copy exists to hold equal.",
     "license": "MIT",
-    "main": "./dist/index.js",
-    "types": "./dist/index.d.ts",
     "exports": {
-        ".": {
-            "types": "./dist/index.d.ts",
-            "default": "./dist/index.js"
-        },
         "./tenant-host": {
             "types": "./dist/tenant-host.d.ts",
             "default": "./dist/tenant-host.js"

@@ -8,17 +8,17 @@ import type {
     GrantQualifiersConfigPayload,
     GrantQualifiersLlmServicesPayload,
     GrantQualifiersRecordsPayload,
-    GrantQualifiersSystemPayload,
+    GrantQualifiersRuntimePayload,
     GrantStatementConfigPayload,
     GrantStatementFlowsPayload,
     GrantStatementLlmServicesPayload,
     GrantStatementMcpPayload,
     GrantStatementRecordsPayload,
-    GrantStatementSystemPayload,
+    GrantStatementRuntimePayload,
 } from '../generated';
 import { DRAFT_READ_HEADER } from '../contract/drafts';
 import { ZarelAPIError } from '../errors';
-import { authorizationOperationSuffix } from './authorization-operation-ids';
+import { authorizationOperationSuffix, authorizationPublishedPath } from './authorization-operation-ids';
 
 /**
  * The authorization surface.
@@ -26,12 +26,15 @@ import { authorizationOperationSuffix } from './authorization-operation-ids';
  * The HTTP surface is one path-addressed resource, so the SDK is one resource too.
  *
  * The on-path is NOT passed through `encodeURIComponent`: it travels as real path
- * segments, and an encoded `%2F` is decoded by the server before routing.
+ * segments, and an encoded `%2F` is decoded by the server before routing. A section or a
+ * runtime resource is spelled in the URL as the server publishes it (`mcp_servers` at
+ * `mcp-servers`, `credentials/llm_service` at `credentials/llm-service`); the caller always
+ * passes the on-path as the contract writes it.
  * `{role}` is encoded: it is a single segment and a user-supplied value.
  */
 
 /**
- * A grant statement: a bare action, or one attenuated by `fields` / `scope` / `when`.
+ * A grant statement: one action and the qualifiers it takes (`fields`, `scope`, `when`, `providers`).
  *
  * DERIVED from the published grant schemas, so the action vocabulary is closed: a misspelled
  * action does not type-check.
@@ -47,15 +50,15 @@ export type AuthorizationStatement =
     | GrantStatementFlowsPayload
     | GrantStatementLlmServicesPayload
     | GrantStatementMcpPayload
-    | GrantStatementSystemPayload;
+    | GrantStatementRuntimePayload;
 
 /**
  * The `POST` body — one published branch per family, so the DOCUMENT states which actions pair
  * with which on-path and refuses a body that mixes them.
  *
  * TYPESCRIPT DOES NOT FOLLOW THE PAIRING: `{on: 'entities', actions: [{ create: {} }]}` compiles.
- * The config branch pins `on` to the `ContractSectionName` enum and the system branch to `system`;
- * the four operational branches publish it as a `pattern`, which openapi-typescript renders as a
+ * The config branch pins `on` to the `ContractSectionName` enum and each runtime branch to the paths of the
+ * resources that admit its verbs; the four operational branches publish it as a `pattern`, which openapi-typescript renders as a
  * bare `string` — so a mismatched body fails the config branch and is then admitted by the records
  * one. The rule is
  * enforced by the server, not by the caller's compiler; `authorization-statement-typing.test.ts`
@@ -74,7 +77,7 @@ type QualifierBag =
     | GrantQualifiersConfigPayload
     | GrantQualifiersRecordsPayload
     | GrantQualifiersLlmServicesPayload
-    | GrantQualifiersSystemPayload;
+    | GrantQualifiersRuntimePayload;
 
 type KeyOfAny<U> = U extends unknown ? keyof U : never;
 type ValueAt<U, K extends PropertyKey> = U extends unknown ? (K extends keyof U ? Exclude<U[K], undefined> : never) : never;
@@ -83,10 +86,8 @@ type ValueAt<U, K extends PropertyKey> = U extends unknown ? (K extends keyof U 
  * Every qualifier any family admits, each typed as the UNION of what the families publish for it —
  * the read type a caller holding a statement of unknown family actually has. Derived, not restated.
  *
- * Not an intersection of the bags. That was inhabited by every family's bag only while every `when`
- * was the same empty object. The system family's `when` carries the provider allow-lists, and
- * `Record<string, never> & {llm_providers?: string[]}` admits no value naming one (measured: TS2322,
- * `string[]` is not assignable to `never`), so a system bag was no longer one of its inhabitants.
+ * Not an intersection of the bags: a qualifier one family publishes and another does not would be
+ * `never` there, so no family's bag would inhabit it.
  */
 export type AuthorizationQualifiers = {
     [K in KeyOfAny<QualifierBag>]?: ValueAt<QualifierBag, K>;
@@ -110,7 +111,7 @@ export function grantQualifiers(
 
 /** The permissions a role holds on one on-path — the addressable unit. */
 export interface AuthorizationGrant {
-    /** e.g. `entities`, `channels`, `records/orders`, `llm/services/primary`. */
+    /** e.g. `entities`, `channels`, `records/orders`, `llm/services/primary`, `audit/traces`, `system`. */
     readonly on: string;
     readonly actions: ReadonlyArray<AuthorizationStatement>;
     /**
@@ -180,7 +181,7 @@ export class AuthorizationResource {
 
     /** The on-path is a PATH, not a value to encode — that is the whole point. */
     private item(role: string, onPath: string): string {
-        return `${this.base(role)}/${onPath}`;
+        return `${this.base(role)}/${authorizationPublishedPath(onPath)}`;
     }
 
     private op(verb: 'get' | 'put' | 'patch' | 'delete', onPath: string): string {

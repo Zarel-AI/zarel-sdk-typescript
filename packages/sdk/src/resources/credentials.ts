@@ -13,8 +13,8 @@
  * sent as is, so a client that renders the catalogue writes a kind it has never heard of. The secret is write-only: the
  * answer is the credential masked, and no read ever returns it.
  *
- * Authorization: the `manage_credentials` runtime system action; an unauthorized caller gets an empty list, and a 404
- * on a write.
+ * Authorization: per kind, `read` on `credentials/<kind>` for the catalogue and `update` on it for a write; a caller
+ * who holds `read` on no kind gets an empty list, and one without `update` a 404 on a write.
  */
 
 import type { FetchClient } from '../_internal/fetch-client';
@@ -73,7 +73,7 @@ export class CredentialsResource {
 
     /**
      * Remove the credential of the declaration `name` of `kind`: its secret is wiped. An LLM service's is refused
-     * `409 CREDENTIAL_IN_USE` while a conversation is pinned to the service.
+     * `409 CREDENTIAL_IN_USE` while a conversation pinned to the service was used in the last 30 minutes.
      */
     async delete(kind: CredentialKind, name: string): Promise<void> {
         await this.client.del(doorPath(kind, name), { operationId: 'deleteCredential' });

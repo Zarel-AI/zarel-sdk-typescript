@@ -82,9 +82,12 @@ describe('client.platform — every operation\'s wire', () => {
     const cases: ReadonlyArray<readonly [string, (c: Zarel) => Promise<unknown>, string, string, unknown]> = [
         ['create', (c): Promise<unknown> => c.platform.tenants.create({ tenant_name: 'acme', owner_bounds: { webhooks_enabled: false }, owner_user_name: 'o' }), 'POST', '/platform/tenants', { tenant_name: 'acme', owner_bounds: { webhooks_enabled: false }, owner_user_name: 'o' }],
         ['setStatus', (c): Promise<unknown> => c.platform.tenants.setStatus('acme', 'inactive'), 'PATCH', '/platform/tenants/acme/status', { status: 'inactive' }],
-        ['birthSetup', (c): Promise<unknown> => c.platform.tenants.birthSetup('acme', { contract: { yaml: 'y', semantic_by_locale: {} } } as never), 'POST', '/platform/tenants/acme/birth-setup', undefined],
+        ['birthSetup', (c): Promise<unknown> => c.platform.tenants.birthSetup('acme', { contract: { structural: 'y' } }), 'POST', '/platform/tenants/acme/birth-setup', { contract: { structural: 'y' } }],
         ['grantCopy', (c): Promise<unknown> => c.platform.tenants.grantCopy('src', 'dst', 'contract'), 'PUT', '/platform/tenants/src/copy-grants/dst/contract', undefined],
         ['revokeCopy', (c): Promise<unknown> => c.platform.tenants.revokeCopy('src', 'dst', 'data'), 'DELETE', '/platform/tenants/src/copy-grants/dst/data', undefined],
+        ['listDomains', (c): Promise<unknown> => c.platform.tenants.listDomains('acme'), 'GET', '/platform/tenants/acme/domains', undefined],
+        ['addDomain', (c): Promise<unknown> => c.platform.tenants.addDomain('acme', 'agent.example.com'), 'PUT', '/platform/tenants/acme/domains/agent.example.com', undefined],
+        ['removeDomain', (c): Promise<unknown> => c.platform.tenants.removeDomain('acme', 'agent.example.com'), 'DELETE', '/platform/tenants/acme/domains/agent.example.com', undefined],
         ['endBirth', (c): Promise<unknown> => c.platform.tenants.endBirth('acme'), 'POST', '/platform/tenants/acme/birth-end', undefined],
         ['ownerSeed', (c): Promise<unknown> => c.platform.tenants.ownerSeed('acme', { owner_bounds: { webhooks_enabled: false }, owner_user_name: 'o' }), 'POST', '/platform/tenants/acme/owner-seed', { owner_bounds: { webhooks_enabled: false }, owner_user_name: 'o' }],
         ['ownerInvariant', (c): Promise<unknown> => c.platform.tenants.ownerInvariant('acme'), 'GET', '/platform/tenants/acme/owner-invariant', undefined],

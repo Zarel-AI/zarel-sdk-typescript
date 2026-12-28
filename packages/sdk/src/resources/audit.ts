@@ -79,7 +79,7 @@ export class AuditResource {
      * (`{ items, next_cursor }`), or `for await (… of …)` to auto-paginate over
      * every row following `next_cursor` to exhaustion. Rows carry only the
      * SHA-256 hash + PII-masked value — never the raw offending value. Gated by
-     * the `view_traces` runtime-system action; an unauthorized actor or an
+     * `read` on `audit/traces`; an unauthorized actor or an
      * unknown log gets an opaque 404.
      */
     public list(
@@ -136,7 +136,7 @@ export class AuditResource {
      *   client.runtime.audit.checkpoints('state_machine')              → GET /runtime/audit/state_machine/checkpoints
      *   client.runtime.audit.checkpoints(log, { cursor: page.next_cursor }) → the next page
      *
-     * Gated by `read_checkpoints`, which a contract may grant to `public` — so a reader with no
+     * Gated by `read` on `audit/checkpoints`, which a contract may grant to `public` — so a reader with no
      * account calls it with the tenant's anonymous session token (`GET /auth/anonymous`). It
      * answers no event: pin these heads, and check an evidence bundle against them later with
      * `zarel verify --checkpoints`.
@@ -156,7 +156,7 @@ export class AuditResource {
      *
      * Per mirrored table: the writes it recorded, how many a chain event of the SAME transaction
      * attests, and which chains are meant to attest it (or why it is unchained). Gated by
-     * `read_coverage`, which a contract may grant to `public`.
+     * `read` on `audit/coverage`, which a contract may grant to `public`.
      */
     public async coverage(window: { readonly from: string; readonly to: string }): Promise<AuditCoverage> {
         return await this.client.get<AuditCoverage>(

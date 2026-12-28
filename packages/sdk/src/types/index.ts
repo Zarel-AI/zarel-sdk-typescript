@@ -2,6 +2,7 @@
 // Copyright 2026 Nicolas Moreno
 export type {
     AssistantConversationTurn,
+    AssistantSessionSummary,
     AssistantTurnAccepted,
     ConversationRequest,
     ConversationResponse,
@@ -85,6 +86,8 @@ export type {
     PublicationListParams,
     PublicationApproveRequest,
     PublicationApproveResult,
+    PublicationActivateResult,
+    AwaitedRecords,
     PublicationRejectRequest,
     PublicationDecisionRequest,
 } from './publications';

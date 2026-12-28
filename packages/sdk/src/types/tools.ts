@@ -4,7 +4,7 @@
 import type { SortSpec } from './records';
 
 export interface UserVisibleAction {
-    action: 'create' | 'read' | 'list' | 'update' | 'delete';
+    action: 'create' | 'read' | 'list' | 'update' | 'delete' | 'availability';
     owned_only: boolean;
     /**
      * A write verb (create, update, delete) carrying a named action: the bare record surface
@@ -52,11 +52,18 @@ export interface FieldToolDefinition {
         | { assert: string }
         | { immutable_after_set: true };
     /**
-     * The field is `personal` (ADR-0153): its value is never read by the database, so a list is
-     * neither filtered nor sorted by it — the server refuses either. Omitted when not personal.
+     * The field is `personal` (ADR-0153): its value is never read by the database, so a list is filtered and
+     * sorted by it by the server in memory (Amendment 20): by `eq`, `in`, `is_empty` and `is_not_empty`, and for a
+     * text by `contains`, `startsWith` and `endsWith` — any other operator is refused as `sealed_operator_refused`
+     * — over at most 10,000 records, past which the list is refused as `search_too_wide`. Omitted when not personal.
      * (Mirror of the contract-side `FieldToolDefinition` — kept in lockstep.)
      */
     personal?: true;
+    /**
+     * The contract declares the field hidden from the model: the model door refuses a filter or a sort by it.
+     * Omitted when the model may see it. (Mirror of the contract-side `FieldToolDefinition` — kept in lockstep.)
+     */
+    model_hidden?: 'reference' | 'absent';
     /**
      * Why a list can neither be filtered nor sorted by this field — a value computed when a record is
      * read that the database cannot compute for every row — which the server refuses. Omitted when a
@@ -125,6 +132,8 @@ export interface UserVisibleTransitionTool {
     transitions: readonly Transition[];
     /** The transitions of `transitions` this caller may take, in the same order. */
     actor_transitions: readonly ActorTransition[];
+    /** The transitions this caller may not take but may ask for: they wait for an approver (`POST /runtime/approval-requests`). Disjoint from `actor_transitions`. */
+    actor_requests: readonly ActorTransition[];
     field_label?: string;
     field_description?: string;
     inspect: boolean;
@@ -192,8 +201,8 @@ export const CONTRACT_SECTION_NAMES = [
     'metadata', 'entities', 'roles', 'actions', 'schemas',
     'capabilities', 'flows', 'constraints', 'events', 'schedules',
     'llm', 'embeddings', 'payments', 'treatment',
-    'channels', 'channels/credentials', 'api_keys',
-    'mcp_servers', 'quotas', 'timezone', 'identity', 'labels',
+    'channels', 'channels/keys',
+    'mcp_servers', 'quotas', 'timezone', 'identity', 'identity/keys', 'labels',
     'authorization',
 ] as const;
 
@@ -246,7 +255,6 @@ export interface McpToolDefinition {
 }
 
 export interface McpToolsResponse {
-    success: true;
     tools: McpToolDefinition[];
 }
 
@@ -255,7 +263,8 @@ export interface ToolCallRequest {
     parameters: Record<string, unknown>;
 }
 
-export interface ToolCallResponse {
-    success: boolean;
-    result?: unknown;
-}
+/**
+ * What `tools.call` answers. A tool that writes (`assign_role`, `set_role_expiry`, `revoke_role`, `recompute_entity`) answers what its
+ * own operation does; every other tool answers the tool result: `content`, and `isError` when the tool refused.
+ */
+export type ToolCallResponse = Record<string, unknown>;

@@ -11,7 +11,7 @@
  * directory) and store the registration again. The secret is write-only: it is written through
  * `runtime.credentials.put(kind, name, body)` (kind `identity_upstream`), and `get` / `list` return masked metadata with the client id, which is public.
  *
- * Authorization: the `manage_credentials` runtime system action. The wire surface returns 404
+ * Authorization: `read` on `credentials/identity_upstream` (writes take `update` on it). The wire surface returns 404
  * indistinguishable from "not configured" when unauthorized, and an empty list from `list`.
  */
 

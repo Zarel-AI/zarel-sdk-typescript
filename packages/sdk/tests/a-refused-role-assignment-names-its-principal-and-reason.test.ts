@@ -44,12 +44,18 @@ describe('snapshotImportRefusals', () => {
     it('an item that names no principal is still named by its roles, and a refused record by its code and sentence alone', () => {
         expect(snapshotImportRefusals(job({
             result: [
-                { index: 0, status: 'failed', error_code: 'role_assignment_refused', error: 'A role assignment was refused.', refusals: [{ role_name: 'clerk', reason: 'manage_role_assignments_required' }] },
+                { index: 0, status: 'failed', error_code: 'role_assignment_refused', error: 'A role assignment was refused.', refusals: [{ role_name: 'clerk', reason: 'grant_required' }] },
                 { index: 1, status: 'failed', error_code: 'VALIDATION_ERROR', error: 'The item was refused.' },
             ],
         }))).toEqual([
-            'item 0: role_assignment_refused — A role assignment was refused. (role clerk: manage_role_assignments_required)',
+            'item 0: role_assignment_refused — A role assignment was refused. (role clerk: grant_required)',
             'item 1: VALIDATION_ERROR — The item was refused.',
         ]);
+    });
+
+    it('a refused record names its entity beside its code', () => {
+        expect(snapshotImportRefusals(job({
+            result: [{ index: 16, status: 'failed', entity_name: 'claims', error_code: 'PERMISSION_DENIED', error: 'The item was refused.' }],
+        }))).toEqual(['item 16 (claims): PERMISSION_DENIED — The item was refused.']);
     });
 });

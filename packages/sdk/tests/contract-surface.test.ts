@@ -123,6 +123,7 @@ describe('contract.publications', () => {
         await zarel.contract.publications.approve(id, { sections: ['timezone'] });
         await zarel.contract.publications.reject(id, { reason: 'not now' });
         await zarel.contract.publications.withdraw(id);
+        await zarel.contract.publications.activate(id);
         const calls = fetchFn.mock.calls.map((_c, i) => [callMethod(fetchFn, i), new URL(callUrl(fetchFn, i)).pathname + new URL(callUrl(fetchFn, i)).search]);
         expect(calls).toEqual([
             ['GET', '/v1/contract/publications?status=proposed&limit=10'],
@@ -131,6 +132,7 @@ describe('contract.publications', () => {
             ['POST', `/v1/contract/publications/${id}/approvals`],
             ['PATCH', `/v1/contract/publications/${id}`],
             ['PATCH', `/v1/contract/publications/${id}`],
+            ['POST', `/v1/contract/publications/${id}/activations`],
         ]);
         expect(callBody(fetchFn, 3)).toEqual({ sections: ['timezone'] });
         expect(callBody(fetchFn, 4)).toEqual({ status: 'rejected', reason: 'not now' });

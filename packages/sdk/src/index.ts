@@ -51,7 +51,9 @@ export type {
 export { isTurnAccepted, isTurnReplay } from './types/conversation';
 export type { ConversationAsked, ConversationSettled, ConversationSettledAnswer, SettleOptions } from './resources/conversation';
 // Channel-ops DTOs + resource.
-export { ChannelsResource } from './resources/channels';
+export { ChannelsResource, type ChannelPartyAction, type ChannelPartyActionResult, type ChannelPartyActionResultOf } from './resources/channels';
+export { RefusalsResource, type RefusalList, type RefusalGroup, type RefusalListParams, type RefusedWriteCase, type RefusedWriteExpectation } from './resources/refusals';
+export { ChannelLinksResource, type ChannelLink, type ChannelLinks, type ChannelLinkCode } from './resources/channel-links';
 export {
     CredentialsResource,
     type CredentialSlot,
@@ -85,6 +87,8 @@ export type {
     MintPartyTokenRequest,
     PartyToken,
     ChannelDirectiveContent,
+    ChannelDirectiveCorrelation,
+    ChannelDirectiveApprovalAction,
     ChannelSendResult,
     ChannelProviderStatus,
     ChannelDirectiveStreamEvent,
@@ -165,7 +169,7 @@ export type {
     ApprovalRequestPatchResponse,
 } from './types/approval-requests';
 export type { ApprovalNotice, ApprovalNoticeList, ApprovalNoticeSeen } from './types/approval-notices';
-export type { DirectChallenge, DirectChallengeDecision, DirectChallengeDecisionRequest, DirectChallengeList } from './types/confirmations';
+export type { ClientConfirmation, ClientConfirmationDecision, ClientConfirmationDecisionRequest, ClientConfirmationList } from './types/confirmations';
 
 export type {
     PublicationStatus,
@@ -175,10 +179,14 @@ export type {
     PublicationDiff,
     PublicationPreview,
     PublicationPlan,
+    PublicationCaseResult,
+    PublicationCaseRun,
     PublicationChange,
     PublicationListParams,
     PublicationApproveRequest,
     PublicationApproveResult,
+    PublicationActivateResult,
+    AwaitedRecords,
     PublicationRejectRequest,
     PublicationDecisionRequest,
 } from './types/publications';
@@ -241,7 +249,7 @@ export type {
 // restating the union.
 export type { ContractFieldTypeName } from './generated';
 
-// A tenant's API keys as `client.contract.apiKeys` answers them (ADR-0151 D3).
+// A tenant's API keys as `client.contract.identity.keys` answers them (ADR-0151 D3).
 export type { ApiKeyPayload, ApiKeyCreatePayload, CreatedApiKeyPayload } from './generated';
 
 export type {

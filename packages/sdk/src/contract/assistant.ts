@@ -12,7 +12,7 @@
 import type { FetchClient } from '../_internal/fetch-client';
 import type { AssistantCheckLabelsPayload, AssistantStagedCheckLabelsPayload, PublicationDiffPayload, PublicationProposedPayload } from '../generated';
 import { awaitSettled, type SettleTiming } from '../_internal/settle';
-import type { AssistantConversationTurn, AssistantTurnAccepted } from '../types/conversation';
+import type { AssistantConversationTurn, AssistantSessionSummary, AssistantTurnAccepted } from '../types/conversation';
 import type { EventStreamHandle, EventStreamHandlers, EventStreamOptions } from '../types/events-stream';
 import type { SpecDryRunReplayWindow, SpecDryRunSubmitResponse } from '../types/contracts';
 
@@ -123,7 +123,35 @@ export interface DiscardResult {
     readonly discarded: boolean;
 }
 
+/** A page of the list: how many, and from which. The server caps `limit`. */
+export type ListAssistantSessionsParams = {
+    readonly limit?: number;
+    readonly offset?: number;
+};
+
 const BASE = '/contract/assistant';
+
+/** `client.contract.assistant.conversation` — the assistant's conversation, mirroring `/contract/assistant/conversation`. */
+export class AssistantConversationResource {
+    readonly sessions: AssistantSessionsResource;
+
+    constructor(client: FetchClient) {
+        this.sessions = new AssistantSessionsResource(client);
+    }
+}
+
+/** `client.contract.assistant.conversation.sessions` — the assistant's sessions. */
+export class AssistantSessionsResource {
+    constructor(private readonly client: FetchClient) {}
+
+    /**
+     * GET /contract/assistant/conversation/sessions — the caller's own sessions, newest activity first. The server
+     * decides whose they are from the token; a session another person owns is never listed.
+     */
+    async list(params?: ListAssistantSessionsParams): Promise<AssistantSessionSummary[]> {
+        return await this.client.get(`${BASE}/conversation/sessions`, params, { operationId: 'assistantListSessions' });
+    }
+}
 
 /** How a turn is sent: the key it is carried out once under (64 lowercase hex characters), minted per call when absent. */
 export interface AssistantSendOptions {
@@ -131,7 +159,11 @@ export interface AssistantSendOptions {
 }
 
 export class AssistantResource {
-    constructor(private readonly client: FetchClient) {}
+    readonly conversation: AssistantConversationResource;
+
+    constructor(private readonly client: FetchClient) {
+        this.conversation = new AssistantConversationResource(client);
+    }
 
     /** POST /contract/assistant/conversation/sessions — opens a contract-scope conversation. */
     async createSession(input: CreateSessionInput = {}, options?: AssistantSendOptions): Promise<CreateSessionResult> {

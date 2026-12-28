@@ -10,8 +10,12 @@
 // waits for them, and every route that publishes answers `202` with it as `publication`.
 
 import type {
+    AwaitedRecordsPayload,
+    PublicationActivateResultPayload,
     PublicationApproveRequestPayload,
     PublicationApproveResultPayload,
+    PublicationCaseResultPayload,
+    PublicationCaseRunPayload,
     PublicationChangePayload,
     PublicationDiffPayload,
     PublicationPayload,
@@ -23,7 +27,7 @@ import type {
     SectionApprovalModePayload,
 } from '../generated';
 
-/** `proposed | approved | rejected | withdrawn | stale` — the generated union off the published enum. */
+/** `proposed | awaiting_records | approved | rejected | withdrawn | stale` — the generated union off the published enum. */
 export type PublicationStatus = PublicationStatusPayload;
 
 /** `four_eyes`: approved by someone other than the proposer; `sole_principal`: by the proposer, the only one who may. */
@@ -53,6 +57,12 @@ export type PublicationPreview = PublicationPreviewPayload;
  */
 export type PublicationPlan = PublicationPlanPayload;
 
+/** What one marked refusal comes to under a publication, against what was expected of it. */
+export type PublicationCaseResult = PublicationCaseResultPayload;
+
+/** The last run of the cases marked when a publication was proposed; an approval waits for it to complete. */
+export type PublicationCaseRun = PublicationCaseRunPayload;
+
 /** One element a publication adds, removes or modifies, filed under the section whose approvers it waits for. */
 export type PublicationChange = PublicationChangePayload;
 
@@ -69,6 +79,12 @@ export type PublicationApproveRequest = PublicationApproveRequestPayload;
 
 /** The publication after the approval, and whether it was the last one needed and went live. */
 export type PublicationApproveResult = PublicationApproveResultPayload;
+
+/** What a publication `awaiting_records` waits for: the live records that do not fit it, by declaration, as counts. */
+export type AwaitedRecords = AwaitedRecordsPayload;
+
+/** The publication after its go-live was asked for again, and whether it went live. */
+export type PublicationActivateResult = PublicationActivateResultPayload;
 
 /** The status a person sets on an open proposal: `rejected` (an approver, with an optional reason) or `withdrawn` (its proposer). */
 export type PublicationDecisionRequest = PublicationDecisionRequestPayload;

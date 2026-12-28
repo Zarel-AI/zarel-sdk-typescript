@@ -45,13 +45,13 @@ export type GrantStatementRecordsPayload = ContractSchema<'ContractGrantStatemen
 export type GrantStatementFlowsPayload = ContractSchema<'ContractGrantStatementFlows'>;
 export type GrantStatementLlmServicesPayload = ContractSchema<'ContractGrantStatementLlmServices'>;
 export type GrantStatementMcpPayload = ContractSchema<'ContractGrantStatementMcp'>;
-export type GrantStatementSystemPayload = ContractSchema<'ContractGrantStatementSystem'>;
+export type GrantStatementRuntimePayload = ContractSchema<'ContractGrantStatementRuntime'>;
 export type GrantCreatePayload = ContractSchema<'ContractGrantCreateBody'>;
 export type GrantQualifiersConfigPayload = ContractSchema<'ContractGrantQualifiersConfig'>;
 export type GrantQualifiersRecordsPayload = ContractSchema<'ContractGrantQualifiersRecords'>;
 export type GrantQualifiersFlowsPayload = ContractSchema<'ContractGrantQualifiersFlows'>;
 export type GrantQualifiersLlmServicesPayload = ContractSchema<'ContractGrantQualifiersLlmServices'>;
-export type GrantQualifiersSystemPayload = ContractSchema<'ContractGrantQualifiersSystem'>;
+export type GrantQualifiersRuntimePayload = ContractSchema<'ContractGrantQualifiersRuntime'>;
 
 // ── Actions / flows WRITE bodies ────────────────────────────────────
 // The request bodies of the action and flow writes.
@@ -98,6 +98,12 @@ export type ContractLlmPatchPayload = ContractSchema<'ContractLlmPatch'>;
 export type ContractTimezoneWritePayload = ContractSchema<'ContractTimezoneWrite'>;
 export type ContractLabelWritePayload = ContractSchema<'ContractLabelWrite'>;
 export type ContractLabelPayload = ContractSchema<'ContractLabel'>;
+export type ContractLabelTablePayload = ContractSchema<'ContractLabelTable'>;
+export type ContractLocalesPayload = ContractSchema<'ContractLocales'>;
+export type ContractSchedulesPayload = ContractSchema<'ContractSchedules'>;
+export type DeclaredSchedulePayload = ContractSchema<'DeclaredSchedule'>;
+export type ContractLocaleFilePayload = ContractSchema<'ContractLocaleFile'>;
+export type ContractLocaleFileResultPayload = ContractSchema<'ContractLocaleFileResult'>;
 export type FlowPolicyPayload = ContractSchema<'FlowPolicyRow'>;
 
 export type CapabilityPayload = ContractSchema<'CapabilityRecord'>;
@@ -152,7 +158,7 @@ export type BatchProposedReplayPayload = ContractSchema<'BatchProposedReplay'>;
 // Drafts: a granular write edits the caller's draft, and only publishing it moves the contract.
 export type DraftOpPayload = ContractSchema<'DraftOp'>;
 export type ContractDraftPayload = ContractSchema<'ContractDraft'>;
-// ADR-0151 D3 — the tenant's API keys (`/contract/api-keys`).
+// ADR-0151 D3 — the tenant's API keys (`/contract/identity/keys`).
 export type ApiKeyPayload = ContractSchema<'ApiKey'>;
 export type ApiKeyListPayload = ContractSchema<'ApiKeyList'>;
 export type ApiKeyOnePayload = ContractSchema<'ApiKeyOne'>;
@@ -170,9 +176,13 @@ export type AssistantCheckLabelsPayload = ContractSchema<'AssistantCheckLabels'>
 export type AssistantCheckLabelPayload = ContractSchema<'AssistantCheckLabel'>;
 /** A staged check's label as a changeset holds it: `null` in a locale with none yet. */
 export type AssistantStagedCheckLabelsPayload = ContractSchema<'AssistantStagedCheckLabels'>;
+export type AssistantSessionSummaryPayload = ContractSchema<'AssistantSessionSummary'>;
 /** A diff a preview answered, and the base a publication of what was reviewed sends back. */
 export type PublicationPreviewPayload = ContractSchema<'PublicationPreview'>;
 export type PublicationPlanPayload = ContractSchema<'PublicationPlan'>;
+export type PublicationCasesPayload = ContractSchema<'PublicationCases'>;
+export type PublicationCaseRunPayload = ContractSchema<'PublicationCaseRun'>;
+export type PublicationCaseResultPayload = ContractSchema<'PublicationCaseResult'>;
 export type PublicationChangePayload = ContractSchema<'PublicationChange'>;
 export type PublicationStatusPayload = ContractSchema<'PublicationStatus'>;
 export type SectionApprovalModePayload = ContractSchema<'SectionApprovalMode'>;
@@ -185,6 +195,8 @@ export type SpecApplyProposedReplayPayload = ContractSchema<'SpecApplyProposedRe
 export type PublicationApproveRequestPayload = ContractSchema<'PublicationApproveRequest'>;
 export type PublicationDecisionRequestPayload = ContractSchema<'PublicationDecisionRequest'>;
 export type PublicationApproveResultPayload = ContractSchema<'PublicationApproveResult'>;
+export type PublicationActivateResultPayload = ContractSchema<'PublicationActivateResult'>;
+export type AwaitedRecordsPayload = ContractSchema<'AwaitedRecords'>;
 
 // Entities. These point at the schemas the entity routes answer.
 /**
@@ -235,6 +247,7 @@ export type RoleAssignmentListPayload = RoleAssignmentPayload[];
 export type StateMachineInstancePayload = RuntimeSchema<'StateMachineInstance'>;
 export type StateMachineEventPayload = RuntimeSchema<'StateMachineEvent'>;
 export type ApprovalRequestPayload = RuntimeSchema<'ApprovalRequest'>;
+export type ScheduleActivityPayload = RuntimeSchema<'ScheduleActivity'>;
 export type ApprovalRequestStatusPayload = RuntimeSchema<'ApprovalRequestStatus'>;
 export type StateMachineInstanceListPayload = RuntimeSchema<'StateMachineInstanceList'>;
 export type StateMachineEventListPayload = RuntimeSchema<'StateMachineEventList'>;
@@ -278,6 +291,10 @@ export type FlowInstancePayload = RuntimeSchema<'FlowInstance'>;
 export type FlowEventPayload = RuntimeSchema<'FlowEvent'>;
 export type FlowEventKindPayload = RuntimeSchema<'FlowEventKind'>;
 export type FlowCallbackPayload = RuntimeSchema<'FlowCallback'>;
+export type RefusalListPayload = RuntimeSchema<'RefusalList'>;
+export type RefusalGroupPayload = RuntimeSchema<'RefusalGroup'>;
+export type RefusedWriteCasePayload = RuntimeSchema<'RefusedWriteCase'>;
+export type RefusedWriteCaseBodyPayload = RuntimeSchema<'RefusedWriteCaseBody'>;
 export type SettledFlowCallbackPayload = RuntimeSchema<'SettledFlowCallback'>;
 export type FlowCallbackStatusPayload = RuntimeSchema<'FlowCallbackStatus'>;
 export type EventDeliveryPayload = RuntimeSchema<'EventDelivery'>;

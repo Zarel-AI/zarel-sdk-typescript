@@ -157,9 +157,10 @@ export interface paths {
          *     `fields` lists each field of the body (its wire name, whether its value is a secret, whether it may
          *     be left out) and `set_refusal` is `null`; or `fields` is `null` and `set_refusal` is the code that
          *     `PUT` would answer before reading its body:
-         *       - `produced_elsewhere`: the declaration was lent by the tenant's parent, which writes its credential;
+         *       - `produced_elsewhere`: the declaration was lent by the tenant's parent, and is used with the parent's own credential;
          *       - `PROVIDER_NOT_ALLOWED` / `PROVIDER_NOT_SUPPORTED`: the grant's provider bound excludes the
          *         declared provider, or this deployment no longer registers it;
+         *       - `PROVIDER_TAKES_NO_CREDENTIAL`: the declared provider needs none (an embedding service's `local`);
          *       - `CHANNEL_TAKES_NO_CREDENTIAL`: the channel's transport declares no credential;
          *       - `MCP_SERVER_HAS_NO_URL` / `MCP_SERVER_RUNS_AS_EACH_PERSON`: the server has no origin to bind a
          *         credential to, or its client is its published metadata document;
@@ -168,8 +169,9 @@ export interface paths {
          *     `credential` is what is stored, masked (never a secret; a registration's client id, which is
          *     public), or `null`. A write goes to the kind's own credential route.
          *
-         *     Authorization: the `manage_credentials` runtime system action, as every credential route; a caller
-         *     without it receives an empty list (no-leak, never 403).
+         *     Authorization: `read` on `credentials/<kind>`, one resource a kind; a caller reads the slots of the
+         *     kinds it holds that on, and an empty list when it holds none (no-leak, never 403). A slot the caller
+         *     holds no `update` on has `set_refusal: grant_required`.
          */
         get: operations["listCredentialSlots"];
         put?: never;
@@ -219,18 +221,18 @@ export interface paths {
          *       - `UNKNOWN_LLM_SERVICE`, `UNKNOWN_EMBEDDING_SERVICE`, `UNKNOWN_MCP_SERVER`,
          *         `UNKNOWN_IDENTITY_UPSTREAM`, `UNKNOWN_CHANNEL`, `UNKNOWN_PAYMENT_SERVICE` (404): no live
          *         declaration of that kind and name. Only reachable by authorized callers.
-         *       - `PROVIDER_NOT_ALLOWED` (403): the declared provider is outside the bounds on the caller's
-         *         `manage_credentials` grant (`llm_service`, `embedding_service`).
-         *       - `PARENT_CREDENTIAL_NOT_ATTESTED` (403): the parent principal writing a credential its token does
-         *         not attest; it writes only the `llm_service` credential it lends, with the body its token names.
+         *       - `PROVIDER_NOT_ALLOWED` (403): the declared provider is outside the `providers` of the caller's
+         *         `update` grant on the kind's resource (`credentials/llm_service`, `credentials/embedding_service`).
          *       - `PROVIDER_NOT_SUPPORTED` (409): the DECLARED provider is one the server no longer supports;
          *         update the declaration.
+         *       - `PROVIDER_TAKES_NO_CREDENTIAL` (409): the DECLARED provider needs none, so none is stored
+         *         (an `embedding_service` on `local`).
          *       - `MCP_SERVER_HAS_NO_URL`, `MCP_SERVER_RUNS_AS_EACH_PERSON` (409): the MCP declaration takes no
          *         tenant credential.
          *       - `CHANNEL_TAKES_NO_CREDENTIAL` (409): the channel's transport declares no credential.
-         *       - `produced_elsewhere` (409): the declaration was produced by another door (a service the
-         *         tenant's parent lends): its credential is that door's to write.
-         *       - 404 indistinguishable from "not configured" when the actor lacks `manage_credentials` (never 403).
+         *       - `produced_elsewhere` (409): the declaration is not the tenant's own (a service the
+         *         tenant's parent lends): it is used with the parent's credential, and none is stored here.
+         *       - 404 indistinguishable from "not configured" when the actor holds no `update` on `credentials/<kind>` (never 403).
          *
          *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers `200`
          *     with `deduplicated: true` and the credential as it now stands, masked (`data: null` once it
@@ -242,16 +244,15 @@ export interface paths {
         /**
          * Remove a credential of any kind
          * @description Removes the credential and wipes its secret material, through the kind the path names. What
-         *     stops working is that kind's: a conversation on an `llm_service` (refused while one is pinned to
-         *     it, `CREDENTIAL_IN_USE` 409, so close the pinned sessions first); the embedding similarity gate;
+         *     stops working is that kind's: a conversation on an `llm_service` (refused, `CREDENTIAL_IN_USE`
+         *     409, while one pinned to it was used in the last 30 minutes); the embedding similarity gate;
          *     the next call to an MCP server; the upstream on the sign-in pages; a channel, which receives and
          *     sends nothing (custody erases both sealed secrets; a webhook its provider holds stays registered);
          *     a payments service, never refused for a charge in flight, so a leaked key is revoked at once.
          *
          *     `UNKNOWN_CREDENTIAL_KIND` (404) for a kind this deployment does not serve; 404 indistinguishable
-         *     from "not configured" when the actor lacks `manage_credentials`. `PARENT_CREDENTIAL_NOT_ATTESTED`
-         *     (403) for the parent principal removing a credential its token does not attest: it removes only
-         *     the `llm_service` credential it lent, by that token.
+         *     from "not configured" when the actor holds no `update` on `credentials/<kind>`. `produced_elsewhere` (403) for the
+         *     name of a service the tenant's parent lent, for which the tenant holds no credential.
          *
          *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers the
          *     `204` its first answer was.
@@ -278,7 +279,7 @@ export interface paths {
          *     service with no credential; `set_refusal` is the code a PUT would be refused with before
          *     its body is read (`produced_elsewhere` for a service a parent lent, `PROVIDER_NOT_ALLOWED`,
          *     `PROVIDER_NOT_SUPPORTED`, `UNKNOWN_LLM_SERVICE`), or `null`: these entries are the `llm_service`
-         *     slots of `GET /runtime/credentials`. Without `manage_credentials` the list is empty.
+         *     slots of `GET /runtime/credentials`. Without `read` on `credentials/llm_service` the list is empty.
          */
         get: operations["listLlmCredentials"];
         put?: never;
@@ -305,6 +306,135 @@ export interface paths {
         get: operations["getLlmCredential"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/channel-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the caller's own channel links, and the channels they may link
+         * @description channels §7. The channel accounts bound to the caller, and the declared channels on which a
+         *     party can send a link code (a transport that carries conversations and whose provider attests
+         *     the party). Only a person who signs in has links: a channel party's token and an `@api-key`
+         *     identity's are refused `PERSON_REQUIRED` (403). Answered `no-store`.
+         */
+        get: operations["listChannelLinks"];
+        put?: never;
+        /**
+         * Ask for a one-time code to link a channel account to the caller
+         * @description channels §7. A code the caller sends from the channel account they link: the party that
+         *     sends it is bound to the caller, verified, and then acts on the channel as the caller, with
+         *     the caller's own roles capped by what the channel admits. The code is single-use, lives ten
+         *     minutes, is kept only as a digest, and supersedes the caller's earlier code for the channel.
+         *     Answered `no-store`.
+         *
+         *     Possible 4xx codes:
+         *       - `INVALID_CHANNEL_LINK` (400): the body names no channel, or names more than it.
+         *       - `PERSON_REQUIRED` (403): the caller is not a person who signs in.
+         *       - `channel_not_linkable` (404): no declared channel with that name a party can send a code on.
+         *       - `idempotent_write_answer_not_repeatable` (409): this request was carried out under its
+         *         `Idempotency-Key`. Its code is kept only as a digest, so it cannot be answered again; ask
+         *         again under a new key. `@zarel-ai/sdk` does not retry that `409`.
+         */
+        post: operations["createChannelLinkCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/channel-links/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of one of the caller's links. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unlink one of the caller's own channel accounts
+         * @description channels §7. The binding is tombstoned: the party no longer acts as the caller, and may be
+         *     linked again with a fresh code. A link that is not the caller's is answered
+         *     `channel_link_not_found` (404), as one that does not exist.
+         */
+        delete: operations["deleteChannelLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/channels/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A channel party's structured action, posted by the channels edge
+         * @description channels §7. Posted by the channels edge under the PARTY token it minted for the party that
+         *     sent the message, with the `Idempotency-Key` it derives from the provider's message id.
+         *     `link` spends a link code minted for the channel the party arrived on: the party is bound to
+         *     the person who asked for the code, verified, in the transaction that spends it, by the
+         *     channels capability's own role, with no grant of the tenant's. Its answer's `text`, and the
+         *     `message` of `link_code_invalid` and `party_already_linked`, are what the channels edge says
+         *     back to the person, in the language of the locale hint.
+         *
+         *     `approval_decision` is a press of one of the two actions an approver's notice offered
+         *     (regulatory §3): its `action` is the token the pressed button carried, which names one
+         *     action of one notice sent to one party on one channel. Only that party, on that channel,
+         *     decides with it, through the same decision every surface takes, as the person its binding
+         *     names; the chain records the decision as a `channel_action` on that channel by that party.
+         *     The token is spent in the decision's own transaction, so it decides once. A press carries no
+         *     note. The answer (`200`) and each refusal's `message` are what the channels edge says back to
+         *     the person, in the language of the locale hint, and name nothing of the request. A press
+         *     refused for any reason but `action_invalid` was a known party's: it is recorded on the
+         *     `channels` audit chain as a `channel.action` naming the channel, the party, the request, what
+         *     was pressed and why, in the press's own transaction. A refused press spends nothing but
+         *     `expired` and `superseded`, whose own write closed the request. Sent again under its key, a
+         *     press is answered with what it came to (its decision, its approval's count, or its refusal),
+         *     never with where the request stands by then, and records nothing more. An `action_invalid`
+         *     press names no one: it is recorded nowhere and holds no key.
+         *
+         *     Possible 4xx codes:
+         *       - `INVALID_CHANNEL_ACTION` (400): the body is no action this door takes.
+         *       - `PARTY_REQUIRED` (403): the caller is not a channel party.
+         *       - `link_code_invalid` (404): the code links nothing on this channel (unknown, spent,
+         *         superseded or expired), one answer for all of them.
+         *       - `party_already_linked` (409): the party is bound already; it is linked again only once
+         *         unlinked.
+         *       - `action_invalid` (404): the token decides nothing for this party (unknown, of another
+         *         tenant, sent to another party or on another channel, spent, replaced by a later claim of
+         *         its message, or of a notice its request's close closed), one answer for all of them.
+         *       - `not_linked` (403): the party is no longer linked to a person.
+         *       - `not_authorized` (403): the person no longer holds, on this channel, a role that decides
+         *         the request.
+         *       - `self_approval` (403): the person asked for what they would approve.
+         *       - `already_approved` (409): the person approved it already; it waits for another approver.
+         *       - `not_pending` (409): the request was decided already.
+         *       - `expired` (409): the request expired before it was decided.
+         *       - `superseded` (409): the request closed because its record changed.
+         *       - `not_declared` (422): what the request would do is no longer declared.
+         *       - `refused_by_check` (422): a check or limit of the record refuses the decided status.
+         *       - `record_gone` (409): the record the request would move no longer exists.
+         *       - `world_changed` (409): what the decision was judged against changed before it committed.
+         */
+        post: operations["runtimeChannelsAct"];
         delete?: never;
         options?: never;
         head?: never;
@@ -511,7 +641,7 @@ export interface paths {
         /**
          * List masked metadata for the tenant's external MCP server credentials
          * @description One masked-metadata entry per declared MCP server with a stored bearer token. Plaintext is
-         *     NEVER returned. Authorization: the `manage_credentials` runtime system action;
+         *     NEVER returned. Authorization: `read` on `credentials/mcp_server`;
          *     unauthorized callers receive an empty list (no-leak, never 403).
          */
         get: operations["listMcpCredentials"];
@@ -559,8 +689,8 @@ export interface paths {
         /**
          * List masked metadata for the tenant's identity upstream client secrets
          * @description One masked-metadata entry per declared `identity.upstreams[]` entry with a stored client
-         *     secret. Plaintext is NEVER returned. Authorization: the `manage_credentials` runtime system
-         *     action; unauthorized callers receive an empty list (no-leak, never 403).
+         *     secret. Plaintext is NEVER returned. Authorization: `read` on `credentials/identity_upstream`;
+         *     unauthorized callers receive an empty list (no-leak, never 403).
          */
         get: operations["listIdentityUpstreamCredentials"];
         put?: never;
@@ -658,7 +788,7 @@ export interface paths {
          * List masked metadata for the tenant's channel provider credentials (per declared channel)
          * @description One masked entry per `channels[]` entry with a stored credential. The runtime never holds a
          *     channel's bot token: transition-custody keeps it sealed and answers it masked, as the token's last four
-         *     characters. Authorization: the `manage_credentials` runtime system action; an unauthorized caller
+         *     characters. Authorization: `read` on `credentials/channel`; an unauthorized caller
          *     receives an empty list (no-leak, never 403).
          */
         get: operations["listChannelCredentials"];
@@ -708,7 +838,7 @@ export interface paths {
          * List masked metadata for the tenant's payment provider credentials (per declared service)
          * @description One masked entry per `payments.services[]` entry with a stored credential. The runtime never
          *     holds a payment provider key: transition-custody keeps it sealed and answers it masked, as the API
-         *     key's last four characters. Authorization: the `manage_credentials` runtime system action;
+         *     key's last four characters. Authorization: `read` on `credentials/payment_service`;
          *     an unauthorized caller receives an empty list (no-leak, never 403).
          */
         get: operations["listPaymentCredentials"];
@@ -1027,6 +1157,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runtime/approval-requests/pending-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many pending approval requests the caller may resolve
+         * @description One count, and none of the requests: the pending ones the server would accept an approval of from the caller now, by the rule the decision applies. A request is not counted when it names no role the caller holds (or a guard of it needs a role they lack), when the caller originated it (themselves, or a channel party verified as them), when they approved it already and it waits for another approver, or when its deadline has passed.
+         */
+        get: operations["countPendingApprovalRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the clock has fired for each schedule, and what it fires next
+         * @description Each declared schedule with its label in the request's locale, its cron, the zone it is read in, the rules that react to it, its latest firings (newest first, at most 20: the slot, its wall clock, how many slots fell due and were counted rather than fired with it, and what its rules ran) and its next slots. The zone, the slots and their wall clocks are the ones the clock fires by. `reactions` is what the contract declares now; a firing's `ran` is what the rules in force then did with it. Needs a grant of `read` on `schedules/firings`, which covers all of it, the rules' names included; a caller without it is answered `404`.
+         */
+        get: operations["listScheduleActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runtime/approval-requests/{id}": {
         parameters: {
             query?: never;
@@ -1141,9 +1311,9 @@ export interface paths {
         };
         /**
          * List flow instances (readonly)
-         * @description Owner-scoped to the calling actor unless the caller holds the `view_flows`
-         *     runtime system action. `flow` NARROWS the listing; it never widens it —
-         *     the owner scope is applied independently of any filter.
+         * @description Owner-scoped to the calling actor unless the caller holds `read` on `flows/instances` (every
+         *     flow's runs) or on `flows/instances/<flow>` (that flow's). `flow` NARROWS the listing; it never
+         *     widens it — the owner scope is applied independently of any filter.
          */
         get: operations["listFlowInstances"];
         put?: never;
@@ -1186,7 +1356,7 @@ export interface paths {
          * @description The appended flow lifecycle log — where per-step history lives (a flow run
          *     carries none). Ordered by the hash chain's `seq`, which is the only total
          *     order the log has. Same visibility rule as `/runtime/flows/instances`:
-         *     owner-scoped unless the caller holds `view_flows`, applied independently
+         *     owner-scoped unless the caller holds `read` on `flows/instances`, applied independently
          *     of any filter. Pass `instance_id` for one run's trace.
          */
         get: operations["listFlowEvents"];
@@ -1228,8 +1398,8 @@ export interface paths {
         /**
          * List flow callbacks (authenticated)
          * @description The callbacks of the runs the caller may see: owner-scoped unless the caller holds
-         *     `view_flows`, applied independently of any filter. `answer_flow_callbacks` reads
-         *     none of them. Newest first. Pass `flow_instance_id`
+         *     `read` on `flows/instances` or on the run's own `flows/instances/<flow>`, applied to each run
+         *     independently of any filter. `answer` reads none of them. Newest first. Pass `flow_instance_id`
          *     for one run's callbacks and `status` for those in one state; both narrow the read itself.
          */
         get: operations["listFlowCallbacks"];
@@ -1265,14 +1435,14 @@ export interface paths {
          *     canonical envelope: the callback without the run's `flow_state`, which
          *     answering does not read.
          *
-         *     Who may answer: the person who started the run, or a caller holding the
-         *     `answer_flow_callbacks` runtime-system action — the grant of the tenant key an
-         *     external system answers an `event_request` with. That action admits this
-         *     operation and nothing else: reading callbacks and runs is `view_flows`'s, and
-         *     `view_flows` answers nothing. An answer by anyone but the run's starter is a
+         *     Who may answer: the person who started the run, or a caller holding
+         *     `answer` on `flows/instances` or on the run's own `flows/instances/<flow>` — the grant
+         *     of the tenant key an external system answers an `event_request` with. That verb admits
+         *     this operation and nothing else: reading callbacks and runs is `read`'s, and
+         *     `read` answers nothing. An answer by anyone but the run's starter is a
          *     decision: its verdict is chained, allowed or denied, before anything is
-         *     settled, and a caller without the action is refused `403`
-         *     (`answer_flow_callbacks_required`) whether or not the callback exists.
+         *     settled, and a caller without the grant is refused `403`
+         *     (`grant_required`) whether or not the callback exists.
          *
          *     A callback past its `timeout_at` is neither completed nor failed, whichever
          *     action is asked: the deadline is judged in the same write, by the database's
@@ -1306,7 +1476,7 @@ export interface paths {
         /**
          * List webhook subscriptions
          * @description THE SIGNING KEY IS NEVER RETURNED. Every read on this surface — this list, the item GET, the create and patch responses, and the delete response — answers `has_secret` (a boolean) and `header_names` (the configured header NAMES) in place of `secret` and `headers`.
-         *     `secret` is the HMAC key Zarel signs `X-Webhook-Signature` with, so a receiver verifying that header is verifying "this came from Zarel". `manage_webhooks` gates who may SET it; no response returns it. Header VALUES are withheld with it: they are tenant-supplied and a receiver-side bearer token is a plausible thing to find in one.
+         *     `secret` is the HMAC key Zarel signs `X-Webhook-Signature` with, so a receiver verifying that header is verifying "this came from Zarel". `update` on `events/subscriptions` gates who may SET it; no response returns it. Header VALUES are withheld with it: they are tenant-supplied and a receiver-side bearer token is a plausible thing to find in one.
          *     The key is masked rather than the reads gated: reads stay open to every authenticated actor in the tenant, and there is simply nothing secret left in them.
          */
         get: operations["listEventSubscriptions"];
@@ -1353,7 +1523,7 @@ export interface paths {
         head?: never;
         /**
          * Merge-patch a subscription
-         * @description Answers `has_secret` and `header_names` in place of `secret` and `headers`, like every read on this surface — see `listEventSubscriptions` for why. The signing key is accepted on the way IN and never returned on the way out. Setting the key the subscription already holds changes nothing: no row, no `updated_at`, no audit row. The `manage_webhooks` verdict and its outcome (`already_set`) are still chained.
+         * @description Answers `has_secret` and `header_names` in place of `secret` and `headers`, like every read on this surface — see `listEventSubscriptions` for why. The signing key is accepted on the way IN and never returned on the way out. Setting the key the subscription already holds changes nothing: no row, no `updated_at`, no audit row. The `update` on `events/subscriptions` verdict and its outcome (`already_set`) are still chained.
          *
          *     Sent again under its `Idempotency-Key` once carried out, it writes nothing and answers `200` with `deduplicated: true` and the subscription as it now stands. A patch that changed nothing holds no key.
          */
@@ -1369,7 +1539,7 @@ export interface paths {
         };
         /**
          * List event deliveries (runtime log)
-         * @description A delivery holds the payload that left, so it answers only a holder of `manage_webhooks`.
+         * @description A delivery holds the payload that left, so it answers only a holder of `update` on `events/subscriptions`.
          */
         get: operations["listEventDeliveries"];
         put?: never;
@@ -1674,7 +1844,7 @@ export interface paths {
          * @description Flips a channel binding from `unverified` to `verified` —
          *     the elevation signal channel-binding resolution reads.
          *
-         *     Authorized by the `verify_channel_binding` runtime SYSTEM ACTION, and by
+         *     Authorized by a grant of `verify` on `channels/bindings`, and by
          *     nothing else: the caller needs no `update` grant on
          *     `records/channel_identities`. That is the point of the operation. The
          *     binding entity is declared by the product, not by the tenant's contract,
@@ -1687,7 +1857,7 @@ export interface paths {
          *     verified); `verification_status` and `verified_at` are set by the server.
          *
          *     Returns the binding — or only `{ id }` when the caller may not read it on
-         *     `records/channel_identities`: the system action authorizes the write, not a
+         *     `records/channel_identities`: the grant authorizes the write, not a
          *     read of the row.
          *
          *     Sent again under its `Idempotency-Key` once it verified the binding, it
@@ -1840,9 +2010,10 @@ export interface paths {
          *           - `LLM_SERVICE_UNAUTHORIZED` (403): actor lacks `use` on the
          *             requested service in the session's scope.
          *           - `SESSION_PINNED_SERVICE_UNAUTHORIZED` (403): the session's
-         *             pinned service is no longer authorized for the actor, or has
-         *             left the catalog. The turn is refused rather than silently
-         *             swapped to another service.
+         *             pinned service is no longer authorized for the actor. The turn
+         *             is refused rather than silently swapped to another service. A
+         *             pinned service that has left the catalog pins nothing: the turn
+         *             resolves one as an unpinned session does.
          *           - `INTENT_OUT_OF_SCOPE`: the LLM emitted an intent outside the
          *             session's scope partition (a backstop check). NOT an HTTP status
          *             — the turn happened and its OUTCOME is the refusal, written
@@ -1985,14 +2156,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The writes an external agent is waiting on your decision for
+         * The confirmations of writes an MCP client is waiting on you for
          * @description Service endpoint. A client of the MCP server can be a model, so when a
-         *     contract's guard that asks a human fires on its call it is handed no token
-         *     (`regulatory`): the write is held on the server, for a person to decide.
-         *     This lists the held writes the caller may decide: their own, and, where
-         *     every guard that fired is one a role of theirs holds `approve` on,
-         *     someone else's. An identity that is no person, such as an API key, may
-         *     decide nothing and lists nothing.
+         *     contract's guard that asks the person it acts for fires on its call it is
+         *     handed no token (`regulatory`): the write is held on the server, for that
+         *     person to confirm themselves. This lists the confirmations the caller has
+         *     been asked for: their own, and nobody else's. An identity that is no person,
+         *     such as an API key, is asked none and lists nothing.
          */
         get: operations["listRuntimeConfirmations"];
         put?: never;
@@ -2016,30 +2186,27 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Decide a write an external agent is waiting on
+         * Confirm or decline a write an MCP client is waiting on you for
          * @description Service endpoint. On `confirm` the runtime records the decision in the
-         *     `confirmations` chain, then replays the held write with its bound token,
-         *     and the floor re-runs the whole gate. On `decline` it records the decision
-         *     and runs nothing. The decision is one-shot. A token addressed to the MCP
-         *     server is refused here, so no client of that server decides what it raised.
+         *     `confirmations` chain, then replays the held write as the caller with its
+         *     bound token, and the floor re-runs the whole gate. On `decline` it records
+         *     the decision and runs nothing. The decision is one-shot and only the person
+         *     the write acts for takes it. A token addressed to the MCP server is refused
+         *     here, so no client of that server decides what it raised.
          *
          *     The outcome says what happened: `carried_out`, `declined`, `not_carried_out`
-         *     (the decision is recorded and the floor refused or asked again),
-         *     `approved` (the approval is counted and the write stays held: a check's
-         *     `approvers` needs more distinct people, and nothing ran yet), or
-         *     `expired` (past its deadline, or a subject of the write was erased: it can
-         *     no longer be carried out, and nothing ran). The deadline is the token's or
-         *     the strictest `approval.timeout_seconds` of the guards that fired, whichever
-         *     is first. The same person confirming again counts once.
+         *     (the decision is recorded and the floor refused or asked again), or
+         *     `expired` (past its deadline, which is the token's, or a subject of the
+         *     write was erased: it can no longer be carried out, and nothing ran).
          *
          *     Sent again under its `Idempotency-Key` once decided, it decides nothing and
          *     answers `200`, `deduplicated: true`, with what became of the first decision,
          *     never `CONFIRMATION_NOT_PENDING`. A decision refused before it was recorded
          *     holds no key, so its retry runs; an `expired` answer recorded nothing, so
-         *     its retry is answered as the challenge then stands.
+         *     its retry is answered as the confirmation then stands.
          *
          *     Possible error codes:
-         *       - `CONFIRMATION_NOT_PENDING` (404): no challenge with this `id` is one
+         *       - `CONFIRMATION_NOT_PENDING` (404): no confirmation with this `id` is one
          *         this caller may decide. One answer for none, someone else's, and one
          *         already decided.
          *       - `idempotent_write_in_progress` (409): sent again under its key while
@@ -2074,8 +2241,8 @@ export interface paths {
          *
          *     The channel is taken from the CREDENTIAL, never from the body — a
          *     gateway can only ever mint into its own channel. The body is strict:
-         *     `{ party_ref }` and nothing else. Any role/privilege claim alongside
-         *     `party_ref` fails validation before the mint and returns 422
+         *     `{ party_ref, source_ref? }` and nothing else. Any role/privilege claim alongside
+         *     them fails validation before the mint and returns 422
          *     `MINT_CLAIM_REJECTED` — a channel names a party, it never
          *     grants that party authority.
          *
@@ -2760,7 +2927,7 @@ export interface paths {
          *     `recipient_ref` and a `content_ref` digest; no address, no body, no
          *     session key.
          *
-         *     Authorization: the `view_channel_directives` runtime-system action. A
+         *     Authorization: a grant of `read` on `channels/directives`. A
          *     caller without it receives an opaque `404`, decided before the query
          *     is read. Tenant is taken from the verified JWT. Not a channel-ops route:
          *     a channel credential is refused here.
@@ -2789,7 +2956,7 @@ export interface paths {
          *     answer (`unknown`) and whose payment no word of the provider settled. Ids,
          *     states and kinds only — no address, no checkout URL, no provider reference.
          *
-         *     Authorization: the `view_payment_issues` runtime-system action. A caller
+         *     Authorization: a grant of `read` on `payments/issues`. A caller
          *     without it receives an opaque `404`, decided before the query is read.
          *     Tenant is taken from the verified JWT.
          */
@@ -2825,11 +2992,11 @@ export interface paths {
          *     outcome and the retry is refused `payment_outcome_not_retryable`, writing nothing, so a
          *     client that lost the first answer reads the charge to learn it. A `503` kept nothing: ask again.
          *
-         *     Authorization: the `retry_payment_outcome` runtime-system action. A caller without it
+         *     Authorization: a grant of `retry` on `payments/transactions`. A caller without it
          *     receives an opaque `404`, decided before the path is read. Tenant is taken from the verified JWT.
          *
          *     Possible 4xx codes:
-         *       - `payment_transaction_not_found` (404): the caller does not hold `retry_payment_outcome`
+         *       - `payment_transaction_not_found` (404): the caller does not hold `retry` on `payments/transactions`
          *         (opaque), or the id names no payment transaction.
          *       - `payment_outcome_not_retryable` (409): the charge records no refused outcome, or it is not
          *         one this door runs again.
@@ -2882,8 +3049,8 @@ export interface paths {
          * @description Self-scoped introspection: returns what the authorization engine
          *     actually decides for the CALLING actor — assigned roles (+ implicit
          *     `self`), the contract sections they can manage (`update` policies),
-         *     the runtime system actions they hold (e.g. `view_traces`,
-         *     `manage_role_assignments`), and per-entity record permissions (actions +
+         *     the runtime grants they hold (e.g. `read` on `audit/traces`,
+         *     `update` on `roles/assignments`), and per-entity record permissions (actions +
          *     per-action field restrictions; `null` = all fields). Derived by the
          *     per-action field restrictions; `null` = all fields). Computed by the
          *     same logic that enforces authorization, so the response can never
@@ -2942,6 +3109,7 @@ export interface paths {
          *     the user can see. Dynamic state-machine trio entries appear as
          *     first-class peers to entity-CRUD tools. Transition tools
          *     are emitted dynamically from the contract per-(entity, field).
+         *     `data` is `{tools}`.
          */
         get: operations["runtimeToolsMcpList"];
         put?: never;
@@ -2971,7 +3139,7 @@ export interface paths {
          *     `Idempotency-Key` (one key means one write on either door), the same replay, and the twin's own
          *     answer and status — `201` for a grant, `202` with the job for a recompute, a refusal as the twin
          *     refuses. A parameter such a tool does not take is refused with `400`, never dropped. Every other
-         *     tool answers `200` with its result and holds no key: an `Idempotency-Key` sent for one is refused
+         *     tool answers `200` with its result in `data` (`content`, and `isError` when it refused) and holds no key: an `Idempotency-Key` sent for one is refused
          *     `400 idempotency_key_not_honoured`, never accepted and ignored. A tool call is judged by its twin,
          *     so a role change it makes is recorded with the twin's origin (`api`), not `tool`.
          *
@@ -3116,9 +3284,8 @@ export interface paths {
          *     preconditions), not inferred from the terminal outcome.
          *
          *     Authorization (originator gate): a trace is visible to its
-         *     originator and to a holder of the `view_traces` runtime system
-         *     action; everyone else gets `404 trace_not_found`
-         *     indistinguishable from a genuine miss. A holder of `view_traces`
+         *     originator and to a holder of a grant of `read` on `audit/traces`; everyone else gets `404 trace_not_found`
+         *     indistinguishable from a genuine miss. A holder of `read` on `audit/traces`
          *     reads it whole. The originator without it is told each event
          *     about a record it may not read reduced to which record it was,
          *     marked `data.withheld: true`: a `state_machine.transition`
@@ -3243,7 +3410,7 @@ export interface paths {
          *     cap returns `error.code = bundle_too_large`. Originator
          *     gate enforced same as trace fetch, and `trace.json` is the trace
          *     as that route tells it to the caller: an originator without
-         *     `view_traces` receives each event about a record it may not read
+         *     `read` on `audit/traces` receives each event about a record it may not read
          *     reduced and marked `data.withheld: true`.
          */
         get: operations["getTraceBundle"];
@@ -3314,7 +3481,7 @@ export interface paths {
          *     `zarel verify <bundle> --keys <trust-keys.json>` (add `--tsa-roots
          *     <pinned.pem>` to also verify external anchoring).
          *
-         *     Authorization: gated by the `view_traces` runtime-system action (an
+         *     Authorization: gated by a grant of `read` on `audit/traces` (an
          *     evidence bundle exposes the full event content for the tenant, same as
          *     the trace bundle). An unauthorized actor receives an opaque 404. Tenant
          *     is taken from the verified JWT, never the path.
@@ -3352,10 +3519,10 @@ export interface paths {
          *     does not attest the write. It is the instrument a claim of the form
          *     "N of M actions passed through a chain" is computed from.
          *
-         *     Authorization: the `read_coverage` runtime-system action, which a
+         *     Authorization: a grant of `read` on `audit/coverage`, which a
          *     contract may grant to `public` (the anonymous session included). It
          *     reveals the volume of every mirrored table, so it is a separate grant
-         *     from `read_checkpoints`. A caller without it receives an opaque
+         *     from `read` on `audit/checkpoints`. A caller without it receives an opaque
          *     `404`, decided before the query is read. Tenant is taken from the
          *     verified JWT.
          */
@@ -3393,7 +3560,7 @@ export interface paths {
          *     The code is answered ONCE (`Cache-Control: no-store`): only its
          *     digest is kept, and the issuer hands it over out of band.
          *
-         *     Authorization: the `issue_credential_codes` runtime-system action,
+         *     Authorization: a grant of `create` on `identity/codes`,
          *     which no pseudo-role may hold. It does not reach the caller's own
          *     record (`cannot_issue_for_self`). Nor does it reach the tenant's
          *     owner, whose code the platform issues, or a person holding any role
@@ -3469,8 +3636,8 @@ export interface paths {
          *     The verdict and its outcome (`confirmed`, or `unknown` when the key store could not
          *     answer) are chained in `decisions`, and neither holds a value.
          *
-         *     Authorization: the `erase_subject` runtime-system action, which no pseudo-role may
-         *     hold and no record grant implies, `delete` on the subject's entity included. Tenant
+         *     Authorization: `erase` on `records/<entity>`, the data subject's entity, which no pseudo-role may
+         *     hold and no other record grant implies, `delete` on the subject's entity included. Tenant
          *     is taken from the verified JWT.
          */
         post: operations["eraseSubject"];
@@ -3503,12 +3670,12 @@ export interface paths {
          *     --checkpoints <file>`; a bundle that diverges from any published head
          *     in its range fails.
          *
-         *     Authorization: the `read_checkpoints` runtime-system action. A
+         *     Authorization: a grant of `read` on `audit/checkpoints`. A
          *     contract may grant it to `public`, the role every principal holds,
          *     the anonymous session (`GET /auth/anonymous`) included — which is how
          *     a reader with no account reads it. Publishing reveals each log's
          *     volume per hour and when it moved, through `seq`. It does not open the
-         *     evidence bundle, which stays behind `view_traces`. A caller without it
+         *     evidence bundle, which stays behind `read` on `audit/traces`. A caller without it
          *     receives an opaque `404`, as for an unknown log; the authority is
          *     checked before the query is read. Tenant is taken from the verified
          *     JWT, never the path.
@@ -3547,12 +3714,12 @@ export interface paths {
          *     the success envelope): `{ items: <row>[], next_cursor: string | null }`
          *     where `<row>` is `BindingViolationAuditRow` or `TopicRefusalAuditRow`.
          *
-         *     Authorization: gated by the `view_traces` runtime-system action (the same
+         *     Authorization: gated by a grant of `read` on `audit/traces` (the same
          *     gate as `/runtime/traces` and `/runtime/audit/{log}/evidence`).
          *     Authorization + known-log are checked BEFORE filter validation, so an
          *     unauthorized actor OR an unknown log receives an opaque `404` — even with
          *     a malformed filter — and cannot probe filter validity. There is no
-         *     per-entry originator gate: any holder of `view_traces` sees all tenant
+         *     per-entry originator gate: any holder of `read` on `audit/traces` sees all tenant
          *     entries. Tenant is taken from the verified JWT, never the path. Distinct
          *     from `/runtime/audit/{log}/evidence`, whose `{log}` is the
          *     event hash-chains `state_machine | flows | channels | confirmations | approval_requests | budgets | decisions | publications`.
@@ -3561,6 +3728,93 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/refusals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the contract refused and what the agent could not do, grouped by cause
+         * @description The actions refused in the window, grouped by what refused them, the most frequent first, up to
+         *     200 groups (`more: true` when there are others). What is counted is an action, not a verdict: a
+         *     write refused after its confirmation was asked is one. A request the agent declared out of scope
+         *     and a topic refusal are listed too. No message text and no proposed value is answered: an example
+         *     names its trace.
+         *
+         *     Authorization: gated by a grant of `read` on `audit/traces`, checked before the
+         *     window is judged; without it, an opaque `404`.
+         */
+        get: operations["listRefusals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/refusals/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The refused writes marked as cases
+         * @description Every live mark, the latest first. An `expired` one had its proposed values leave with the
+         *     tenant's audit period: nothing can judge it any more, and it stays listed until it is taken back.
+         *     Gated by `read` on `audit/traces`; without it, an opaque `404`.
+         */
+        get: operations["listRefusedWriteCases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runtime/refusals/{verdict_id}/case": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A verdict of the refused write. Any verdict of the same action names the same case. */
+                verdict_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a refused write as a case of the contract's later changes
+         * @description Says what is expected of the refused write: that it `should_pass`, or that it was
+         *     `rightly_refused`. Every later proposal of the contract is run against the marked cases, and is
+         *     not approved before that run finishes. A mark changes no proposal already made. Only a refused
+         *     write whose proposed values are still kept can be marked: 422 `refusal_not_markable`
+         *     for any other refusal.
+         *
+         *     Requires a grant of `update` on `audit/refusals`, which `read` on `audit/traces` does not include;
+         *     403 `grant_required` without it, whether or not the verdict exists.
+         *
+         *     Sent again under its `Idempotency-Key` once carried out, it marks nothing and answers `200` with
+         *     `deduplicated: true` and the mark as it now stands.
+         */
+        put: operations["markRefusedWrite"];
+        post?: never;
+        /**
+         * Take a case's mark back
+         * @description Requires `update` on `audit/refusals`; 403 `grant_required` without it. A run already
+         *     proposed keeps the case it was proposed with.
+         */
+        delete: operations["unmarkRefusedWrite"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3670,7 +3924,7 @@ export interface paths {
         put?: never;
         /**
          * Import tenant data from a structured payload, as a job
-         * @description The import is one proposed action: the `import_tenant_data` system action is judged before
+         * @description The import is one proposed action: a grant of `import_tenant_data` on `system` is judged before
          *     the file is read, and the verdict is closed by the transaction that creates the job.
          *
          *     A snapshot holds as many rows as its body allows, so it does not run in the request: it
@@ -3687,6 +3941,12 @@ export interface paths {
          *     refused role assignment is reported, by its `principal` and each refused role's code
          *     (`refusals`), and the import goes on under both validation modes; a refused record stops a
          *     `fail-fast` job, and every item after it is `skipped`.
+         *
+         *     A row's `owner_name` is optional: a row that names none is owned by whoever imports it, as a
+         *     record create that names none is, under both modes; a `users` row that names none is owned by
+         *     the person its `name` states, and one that states no `name` is refused. A row that names an
+         *     owner keeps its rule — another person than the importer needs `assign_owner` on the entity's
+         *     grant, or `assign_owner` on `records`.
          *
          *     Sent again under its `Idempotency-Key`, it creates no second job and answers `202` with
          *     `deduplicated: true` and the first job as it now stands.
@@ -3728,6 +3988,8 @@ export interface paths {
          *
          *     Sent again under its `Idempotency-Key`, it creates no second job and answers `202` with
          *     `deduplicated: true` and the first job as it now stands.
+         *
+         *     An anonymous session is refused `403`, whatever the tenant grants the public.
          */
         post: operations["bulkImportRuntimeRecords"];
         delete?: never;
@@ -3758,8 +4020,8 @@ export interface paths {
          *     channel party by its own pseudonym on its own channel, so one Desk or
          *     WhatsApp visitor never reads another's receipts. An anonymous token with
          *     no pseudonym reads none. Unlike the operator `/runtime/audit/{log}` (tenant-wide,
-         *     `view_traces`-gated), this surface is the caller's own data and requires
-         *     NO `view_traces`: any authenticated tenant end-user may read their own
+         *     `read` on `audit/traces`-gated), this surface is the caller's own data and requires
+         *     NO `read` on `audit/traces`: any authenticated tenant end-user may read their own
          *     receipts. Newest-first across all signals, keyset cursor-paginated.
          */
         get: operations["listReceipts"];
@@ -3775,6 +4037,121 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ScheduleReaction: {
+            /** @description The rule that reacts to the schedule. */
+            rule: string;
+            /** @description The entity whose records it fires for, one by one, on a `record.due` rule. Absent on a rule that fires once for the slot. */
+            entity?: string;
+            effects: {
+                /** @enum {string} */
+                type: "flow" | "webhook" | "message";
+                /** @description The flow started, the webhook event emitted or the message template sent. */
+                name: string;
+            }[];
+        };
+        RanReaction: {
+            /** @description The rule that reacted. */
+            rule: string;
+            effects: (components["schemas"]["RanFlowEffect"] | components["schemas"]["RanWebhookEffect"])[];
+        };
+        RanFlowEffect: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "flow";
+            /** @description The flow the rule starts. */
+            name: string;
+            /** @description Whether the start was written. One that could not be is tried again with its slot, a bounded number of times. */
+            handed_off: boolean;
+            /**
+             * @description The run's own status once it started. `waiting` before that; `not_started` when it was given up or refused, so no run exists; `null` when the start was not handed off.
+             * @enum {string|null}
+             */
+            status: "waiting" | "not_started" | "running" | "paused" | "resuming" | "completed" | "failed" | null;
+            /**
+             * Format: uuid
+             * @description The run, read at `GET /runtime/flows/instances/{id}` under that route's own grant.
+             */
+            instance_id: string | null;
+        };
+        RanWebhookEffect: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "webhook";
+            /** @description The event emitted. */
+            name: string;
+            /** @description Whether its deliveries were written. One that could not be is tried again with its slot, a bounded number of times. */
+            handed_off: boolean;
+            /** @description One per subscription to the event when it was sent; empty when nobody was subscribed. */
+            deliveries: {
+                id: number;
+                /** @enum {string} */
+                status: "pending" | "delivered" | "failed" | "dead_letter" | "withdrawn" | "unknown";
+            }[];
+        };
+        ScheduleRecordsReached: {
+            rule: string;
+            entity: string;
+            /** @description The records that met the rule's condition when the slot came to them. */
+            reached: number;
+            /** @description The records passed over because their data could not be opened. Each is tried again for 30 days and leaves this count once it is read. */
+            unread: number;
+            /** @description Whether the slot has gone through every record the entity had when it fired. */
+            finished: boolean;
+            /** @description Each effect of the rule, with how many of the records reached are in each of the four: they add up to `reached`. */
+            effects: {
+                /** @enum {string} */
+                type: "flow" | "webhook" | "message";
+                /** @description The flow started, the webhook event emitted or the message template sent. */
+                name: string;
+                /** @description Owed and not done yet; it is tried again if it fails. */
+                waiting: number;
+                /** @description Started and not ended, a paused run included. */
+                running: number;
+                /** @description The run completed, every subscriber received the event (or nobody was subscribed), or the message was handed to its channel. */
+                done: number;
+                /** @description Given up: the run failed or could not start, a subscriber never received it, or the message could not be sent. */
+                failed: number;
+            }[];
+        };
+        ScheduleActivity: {
+            name: string;
+            /** @description What a person reads (`schedules.<name>.label` in a locale sidecar), in the request's locale, falling back to the canonical locale and then to `name`. */
+            label: string;
+            /** @description The schedule's description, resolved the same way; absent when the contract declares none. */
+            description?: string;
+            cron: string;
+            /** @description The zone the cron is read in, the one the clock fires it in. */
+            timezone: string | null;
+            /**
+             * @description Whether the zone is the schedule's own or the contract's root `timezone`.
+             * @enum {string|null}
+             */
+            timezone_source: "schedule" | "contract" | null;
+            reactions: components["schemas"]["ScheduleReaction"][];
+            /** @description The latest firings, newest first. */
+            last_firings: {
+                /** Format: date-time */
+                slot: string;
+                /** @description The slot's wall clock in `timezone`. */
+                slot_local: string;
+                timezone: string;
+                missed: number;
+                /** @description The rules that reacted to the slot, by the contract in force when it was delivered, and what each effect became. Empty when no rule reacted. `null` when nothing is recorded of it: the slot waits to be delivered, or its delivery was given up after its last attempt. */
+                ran: components["schemas"]["RanReaction"][] | null;
+                /** @description One entry per `record.due` rule that follows the schedule: how far the slot has gone through the records of its entity, and what became of each one it reached. */
+                records: components["schemas"]["ScheduleRecordsReached"][];
+            }[];
+            /** @description The next slots the clock fires, soonest first. One already past is due and not fired yet: the clock fires it at its next tick. */
+            next_slots: {
+                /** Format: date-time */
+                slot: string;
+                slot_local: string;
+            }[];
+        };
         /**
          * @description Only `api_key` is read. A body that carries no well-formed key is refused like a wrong
          *     one (`401 invalid_api_key`), never answered 400, so the answer never says what was wrong.
@@ -3963,6 +4340,14 @@ export interface components {
             payload?: {
                 [key: string]: unknown;
             };
+            /**
+             * @description The page size a LIST action asks for, as `limit` of `GET /runtime/records/{entity_name}`: 50 when
+             *     omitted, capped at 200. Any other verb refuses it, `400 paging_only_on_list`. The answer carries
+             *     `total`, `limit` and `offset`, so there are more rows while `offset + records.length < total`.
+             */
+            limit?: number;
+            /** @description Where in the list the page begins (a LIST action only; `400 paging_only_on_list` otherwise). */
+            offset?: number;
         };
         /**
          * @description Envelope of the bulk record import. The envelope is closed; each item's
@@ -3980,8 +4365,8 @@ export interface components {
                  *     `anonymous` in any case, or a `party:` value that is not
                  *     `party:<channel>:<pseudonym>`. Omitted means the caller;
                  *     naming anyone else requires `assign_owner` on this
-                 *     entity's `records/{entity}` grant, or the tenant-wide
-                 *     `assign_record_owner` system action.
+                 *     entity's `records/{entity}` grant, or tenant-wide on
+                 *     `records`.
                  */
                 owner_name?: string;
             }[];
@@ -4255,7 +4640,7 @@ export interface components {
             status: "created" | "unchanged" | "failed" | "skipped";
             /** @description The created (or found equal) record's id, present when `status` is `created` or `unchanged` and the item is a record. */
             record_id?: number;
-            /** @description The entity of a restored record, present with `record_id` on a snapshot job; a name, never a value. */
+            /** @description The entity of a record of a snapshot job — a restored one, with `record_id`, or a refused one, with its `error_code`; a name, never a value. */
             entity_name?: string;
             /** @description Why the item failed or was skipped, as a code. */
             error_code?: string;
@@ -4274,7 +4659,7 @@ export interface components {
         WriteJobRefusedRole: {
             role_name: string;
             /**
-             * @description The refusing rule's code: the role door's (`manage_role_assignments_required`, `owner_role_protected`,
+             * @description The refusing rule's code: the role door's (`grant_required`, `owner_role_protected`,
              *     `contributed_role_protected`, `role_assignment_needs_approval`), `assignment_lapsed` for an assignment
              *     that expired or was deactivated, which an import does not grant again, the database's refusal by its
              *     error code (`OWNER_ROLE_PROTECTED`, `ASSIGNMENT_USER_NOT_FOUND`, `ASSIGNMENT_ROLE_NOT_FOUND`, …), or a
@@ -4444,6 +4829,84 @@ export interface components {
         PaymentCredentialWriteBody: {
             api_key: string;
             webhook_signing_secret: string;
+        };
+        /** @description One of a person's channel accounts bound to them (channels §7). */
+        ChannelLink: {
+            id: number;
+            channel: string;
+            verified: boolean;
+            /** Format: date-time */
+            verified_at: string | null;
+            /** @description How the binding was verified; `link_code` for one the person linked themselves. */
+            verification_method: string | null;
+        };
+        ChannelLinks: {
+            links: components["schemas"]["ChannelLink"][];
+            /** @description The declared channels on which a party can send a link code. */
+            channels: string[];
+        };
+        ChannelLinkCreateBody: {
+            channel: components["schemas"]["NonReservedChannelName"];
+        };
+        ChannelLinkCode: {
+            channel: string;
+            code: components["schemas"]["ChannelLinkCodeValue"];
+            /** Format: date-time */
+            expires_at: string;
+        };
+        /** @description A channel party's structured action, by its `kind`. */
+        ChannelActionBody: components["schemas"]["ChannelLinkAction"] | components["schemas"]["ChannelApprovalDecisionAction"];
+        /** @description A link code sent from the channel account. The locale hint (both or neither) is the language the answer is said in. */
+        ChannelLinkAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "link";
+            code: components["schemas"]["ChannelLinkCodeValue"];
+            /** @enum {string} */
+            locale_hint_kind?: "country" | "language";
+            locale_hint?: components["schemas"]["ChannelLocaleHintValue"];
+        };
+        /** @description A press of one of an approver's notice's actions. The token is the verdict: no verdict and no note are sent beside it. The locale hint (both or neither) is the language the answer is said in. */
+        ChannelApprovalDecisionAction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "approval_decision";
+            action: components["schemas"]["ChannelApprovalActionToken"];
+            /** @enum {string} */
+            locale_hint_kind?: "country" | "language";
+            locale_hint?: components["schemas"]["ChannelLocaleHintValue"];
+        };
+        /** @description What a transport says of the person's language (a BCP-47 tag), carried by a party's action so its answer is said in that language. */
+        ChannelLocaleHintValue: string;
+        /** @description A one-time link code: 32 random bytes in base64url. Sent once from the channel account to link; the runtime keeps only its digest. */
+        ChannelLinkCodeValue: string;
+        ChannelActionResult: {
+            /** @enum {string} */
+            kind: "link";
+            /** @enum {string} */
+            outcome: "linked";
+            channel: string;
+            /** @description What the channels edge says back to the person, in the language of the locale hint. */
+            text: string;
+        };
+        /** @description An opaque token of one action of an approver's notice: 16 random bytes in base64url, minted for one claim of the notice's message and stored only as its digest. A later claim of the same message mints new ones, and a press that decides spends them, so only the latest tokens of a message that left decide, once. */
+        ChannelApprovalActionToken: string;
+        /** @description What a press came to: the request approved or rejected, or an approval recorded toward a quorum that still waits on another approver. Names nothing of the request. */
+        ChannelApprovalDecisionResult: {
+            /** @enum {string} */
+            kind: "approval_decision";
+            /** @enum {string} */
+            outcome: "approved" | "rejected" | "recorded";
+            /** @description For `recorded`, how many distinct approvers have approved it. */
+            approvals_given?: number;
+            /** @description For `recorded`, how many it needs. */
+            approvals_required?: number;
+            /** @description What the channels edge says back to the person, in the language of the locale hint. */
+            text: string;
         };
         /** @description A person's connection to a person-run MCP server (ADR-0152 D2). Never its token. */
         McpConnection: {
@@ -4919,7 +5382,7 @@ export interface components {
         ConversationPendingApproval: {
             /** @description The approval request. */
             id: string;
-            /** @description The Dashboard page a person decides it on. */
+            /** @description The page in the Desk a person decides it on, on the tenant's runtime host. */
             url: string;
         };
         /**
@@ -5006,15 +5469,15 @@ export interface components {
             /** @enum {string} */
             decision: "confirm" | "decline";
         };
-        /** @description A decision on the challenge named by the path's `id`. Keys outside this are refused. */
-        DirectChallengeDecisionBody: {
+        /** @description A decision on the confirmation named by the path's `id`. Keys outside this are refused. */
+        ClientConfirmationDecisionBody: {
             /** @enum {string} */
             decision: "confirm" | "decline";
         };
-        DirectChallengeDecision: {
+        ClientConfirmationDecision: {
             id: string;
             /** @enum {string} */
-            outcome: "carried_out" | "declined" | "not_carried_out" | "expired" | "approved";
+            outcome: "carried_out" | "declined" | "not_carried_out" | "expired";
             /**
              * @description `true` on a decision sent again under its `Idempotency-Key`: nothing
              *     was decided again, and `outcome` is what became of the first.
@@ -5022,14 +5485,12 @@ export interface components {
             deduplicated?: boolean;
         };
         /**
-         * @description A write an external agent's call raised a challenge on. It never carries
-         *     the token, which stays on the server.
+         * @description A write an MCP client's call raised a confirmation on, for the person it
+         *     acts for. It never carries the token, which stays on the server.
          */
-        DirectChallenge: {
+        ClientConfirmation: {
             id: string;
-            /** @description Who the write acts for. */
-            requested_by: string;
-            /** @description The tool the agent called. */
+            /** @description The tool the client called. */
             tool_name: string;
             /** @description Which record the write touches, when it names one. */
             record_id?: string;
@@ -5045,13 +5506,9 @@ export interface components {
              * @description After it the write can no longer be carried out.
              */
             expires_at: string;
-            /** @description How many distinct people have approved it so far. */
-            approvals_given: number;
-            /** @description The most distinct deciders any guard that fired needs (`approvers`). */
-            approvals_required: number;
         };
-        DirectChallengeList: {
-            data: components["schemas"]["DirectChallenge"][];
+        ClientConfirmationList: {
+            data: components["schemas"]["ClientConfirmation"][];
             count: number;
         };
         /**
@@ -5215,6 +5672,71 @@ export interface components {
             created_by: string;
             /** Format: date-time */
             created_at: string;
+        };
+        RefusalList: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            groups: components["schemas"]["RefusalGroup"][];
+            /** @description Whether the window holds groups beyond the ones answered. */
+            more: boolean;
+        };
+        RefusalGroup: {
+            /** @enum {string} */
+            kind: "write" | "external_tool" | "undeclared_action" | "system_action" | "out_of_scope" | "topic_refusal";
+            /** @description The entity of a write, the tool or the action refused. */
+            subject: string | null;
+            verb: string | null;
+            cause: components["schemas"]["RefusalCause"];
+            /** @description The hash of the version that refused; null where the evidence names none. */
+            contract_version: string | null;
+            /** @description Refused actions */
+            count: number;
+            /** Format: date-time */
+            last_at: string;
+            /** @description The latest, five at most. */
+            examples: components["schemas"]["RefusalExample"][];
+        };
+        RefusalCause: {
+            /** @description The rule that refused, or a topic refusal's category. */
+            rule: string | null;
+            transition: {
+                entity: string;
+                field: string;
+                from: string;
+                to: string | null;
+            } | null;
+            reason: string;
+        };
+        RefusalExample: {
+            /** @description Null where no verdict judged it: a request out of scope, a topic refusal. */
+            verdict_id: string | null;
+            trace_id: string | null;
+            /** Format: date-time */
+            at: string;
+            /** @description A refused write whose proposed values are still kept. */
+            markable: boolean;
+            /**
+             * @description What it is marked with.
+             * @enum {string|null}
+             */
+            expected: "should_pass" | "rightly_refused" | null;
+        };
+        RefusedWriteCaseBody: {
+            /** @enum {string} */
+            expected: "should_pass" | "rightly_refused";
+        };
+        RefusedWriteCase: {
+            /** Format: uuid */
+            verdict_id: string;
+            /** @enum {string} */
+            expected: "should_pass" | "rightly_refused";
+            /** @enum {string} */
+            status: "live" | "expired";
+            marked_by: string;
+            /** Format: date-time */
+            marked_at: string;
         };
         /**
          * @description One blocked regulatory-boundary hard refusal.
@@ -5391,7 +5913,7 @@ export interface components {
         };
         UserVisibleAction: {
             /** @enum {string} */
-            action: "create" | "read" | "update" | "delete" | "list" | "import" | "export";
+            action: "create" | "read" | "update" | "delete" | "list" | "availability" | "import" | "export";
             owned_only: boolean;
             /**
              * @description A write verb (create, update, delete) carrying at least one named action, so the bare record surface refuses its generic write `action_required` and the verb is performed through `POST /runtime/actions/{name}` instead — one of `dispatchable_actions`. Omitted otherwise.
@@ -5453,8 +5975,8 @@ export interface components {
              */
             requires_reason?: true;
             /**
-             * @description The caller takes this transition only on a record it owns: it is granted
-             *     through the `owner` pseudo-role alone. Omitted otherwise.
+             * @description The caller takes this transition (or, in `actor_requests`, asks for it) only on a record
+             *     it owns: it is granted through the `owner` pseudo-role alone. Omitted otherwise.
              * @enum {boolean}
              */
             when_owner?: true;
@@ -5494,6 +6016,15 @@ export interface components {
              *     `from` is the record's current value, plus no change.
              */
             actor_transitions: components["schemas"]["ActorTransition"][];
+            /**
+             * @description The transitions of `transitions` this caller may not take but may ask for: a role they hold
+             *     writes the field, a role is granted `approve` on the transition, and taking it opens no
+             *     payment. A request for one is raised through `POST /runtime/approval-requests` and waits for
+             *     its approver. Disjoint from `actor_transitions`; its entries name no action. Where the
+             *     field is written only through the `owner` pseudo-role, the entry carries `when_owner`: the
+             *     caller may ask for the records they own, and the engine judges that on the record.
+             */
+            actor_requests: components["schemas"]["ActorTransition"][];
             /** @description Optional display label for the field; used when building the LLM prompt. */
             field_label?: string;
             /** @description Optional description of the field; used when building the LLM prompt. */
@@ -5553,7 +6084,7 @@ export interface components {
          *     subset the caller's roles can `update` (drives admin mutation pages).
          * @enum {string}
          */
-        ContractSectionName: "metadata" | "entities" | "roles" | "actions" | "schemas" | "capabilities" | "flows" | "constraints" | "events" | "schedules" | "llm" | "embeddings" | "payments" | "treatment" | "channels" | "channels/credentials" | "api_keys" | "mcp_servers" | "quotas" | "timezone" | "identity" | "labels" | "authorization";
+        ContractSectionName: "metadata" | "entities" | "roles" | "actions" | "schemas" | "capabilities" | "flows" | "constraints" | "events" | "schedules" | "llm" | "embeddings" | "payments" | "treatment" | "channels" | "channels/keys" | "mcp_servers" | "quotas" | "timezone" | "identity" | "identity/keys" | "labels" | "authorization";
         UserToolCatalog: {
             tenant_name: string;
             user_name: string;
@@ -5791,6 +6322,19 @@ export interface components {
             /** Format: date-time */
             carried_out_at?: string;
             not_carried_out_reason?: string;
+            /**
+             * @description Why the write was refused when it was carried out (`not_carried_out_reason: refused`), in the
+             *     language of the caller: the contract author's words for the check that refused it, or the platform's
+             *     for the kind of refusal. Present only for the caller who asked the write, and only while the check
+             *     is still declared by the contract in force; otherwise `not_carried_out_reason` is all there is.
+             */
+            not_carried_out_words?: {
+                description: string;
+                /** @description The refusing check's label */
+                label?: string;
+                /** @description The check that refused it; absent when no check of the contract did. */
+                rule_name?: string;
+            };
         } & {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -6047,7 +6591,7 @@ export interface components {
         /**
          * @description A flow callback as its resolution answers it: every field of `FlowCallback` but the
          *     run's `flow_state`. Answering a callback reads nothing of the run it resumes, so a caller
-         *     admitted only to answer it (`answer_flow_callbacks`) is handed no state it may not read.
+         *     admitted only to answer it (`answer` on `flows/instances`) is handed no state it may not read.
          */
         SettledFlowCallback: {
             /** Format: uuid */
@@ -6091,6 +6635,13 @@ export interface components {
          *     number, an email or a handle.
          */
         ChannelPartyRef: string;
+        /**
+         * @description Where a party came from, as the network edge that saw their network address derives it: a keyed
+         *     digest, never the address. What an anonymous party writes is limited by it, so parties of one
+         *     source share a limit. Absent, the party is its own source, which is right only where a provider
+         *     vouches for the party; a network edge whose visitors open sessions freely states it.
+         */
+        ChannelSourceRef: string;
         /** @description Content digest — metadata-only handle, never the body. */
         ChannelContentRef: string;
         /**
@@ -6114,13 +6665,13 @@ export interface components {
          */
         ChannelAttestedBy: "runtime" | "channel_provider";
         /**
-         * @description Strict by construction: `party_ref` is the ONLY accepted key. The
-         *     Strict by construction: `party_ref` is the ONLY accepted key. Any
-         *     role/privilege key alongside it fails validation (422 `MINT_CLAIM_REJECTED`) before the
+         * @description Strict by construction: `party_ref` and `source_ref` are the only accepted keys. Any
+         *     role/privilege key alongside them fails validation (422 `MINT_CLAIM_REJECTED`) before the
          *     mint. The channel comes from the credential, never from here.
          */
         ChannelMintRequest: {
             party_ref: components["schemas"]["ChannelPartyRef"];
+            source_ref?: components["schemas"]["ChannelSourceRef"];
         };
         ChannelPartyToken: {
             /**
@@ -6200,8 +6751,8 @@ export interface components {
             locale_source?: "record" | "transport_hint" | "canonical";
         };
         /**
-         * @description What the directive answers for: the turn of a session (a reply), or the record a reaction's `message`
-         *     effect was sent because of. Names, never an address.
+         * @description What the directive answers for: the turn of a session (a reply), the record a reaction's `message`
+         *     effect was sent because of, or the approval request an approver's notice tells of. Names, never an address.
          */
         ChannelDirectiveCorrelation: {
             session_key: string;
@@ -6212,6 +6763,28 @@ export interface components {
                 record_id: string;
                 rule: string;
             };
+        } | {
+            /**
+             * @description An approver's notice: the approval request it tells of, and which notice it is: `raised`, a `reminder`,
+             *     or `closed`, which edits the message an earlier notice sent.
+             */
+            approval_notice: {
+                /** Format: uuid */
+                approval_request_id: string;
+                /** @enum {string} */
+                phase: "raised" | "reminder" | "closed";
+            };
+        };
+        /**
+         * @description One of the two actions an approver's notice offers. The transport renders it as a control the person presses
+         *     (a button) and sends `data` back with the press, which is how the press is bound to this message.
+         */
+        ChannelDirectiveApprovalAction: {
+            /** @enum {string} */
+            verdict: "approved" | "rejected";
+            /** @description The action's words, in the language the notice's text was rendered in. */
+            label: string;
+            data: components["schemas"]["ChannelApprovalActionToken"];
         };
         /**
          * @description The claimed directive plus its resolved content. `fetch = claim`, so
@@ -6237,6 +6810,16 @@ export interface components {
              */
             content: unknown;
             /**
+             * @description The two actions a `raised` or `reminder` approver's notice offers, on a transport whose descriptor carries
+             *     actions. Absent on every other directive.
+             */
+            actions?: components["schemas"]["ChannelDirectiveApprovalAction"][];
+            /**
+             * @description On a `closed` approver's notice: the provider's id of the message the earlier notice sent, which this one
+             *     edits in place (its actions removed, how the request closed said). Absent when no provider id was reported.
+             */
+            replaces?: string;
+            /**
              * @description The address of a person a reaction's `message` reaches through a `personal` field of a record
              *     (`to: <reference>.<field>`), opened at this fetch and handed to the adapter in transit. It is
              *     returned ONLY here, held by no directive, log, chain record or transition-schema table; absent for a party
@@ -6261,7 +6844,7 @@ export interface components {
          * @description What a payment directive asks of the provider.
          * @enum {string}
          */
-        PaymentDirectiveKind: "checkout" | "refund" | "change" | "replace" | "cancel" | "cancel_replaced" | "reconcile";
+        PaymentDirectiveKind: "checkout" | "refund" | "subscribe" | "change" | "replace" | "cancel" | "cancel_replaced" | "reconcile";
         PaymentDirectiveClaim: {
             /**
              * Format: uuid
@@ -6537,7 +7120,7 @@ export interface components {
             id: string;
             service: string;
             /** @enum {string} */
-            directive_kind: "checkout" | "refund" | "change" | "replace" | "cancel" | "cancel_replaced" | "reconcile";
+            directive_kind: "checkout" | "refund" | "subscribe" | "change" | "replace" | "cancel" | "cancel_replaced" | "reconcile";
             /** @enum {string} */
             status: "failed" | "unknown";
             transaction_id: number | null;
@@ -6774,7 +7357,18 @@ export interface components {
                 "application/json": components["schemas"]["ErrorResponse"];
             };
         };
-        /** @description A declared conversational ceiling is reached: `CONVERSATION_TURN_LIMIT` (the per-role turn cap) or `CONVERSATION_TOKEN_LIMIT` (the per-role token ceiling — also what a fail-CLOSED metering fault answers for an anonymous party or under a `hard` cap). Governed limits, not infrastructure throttling: the code says which ceiling, and the actor's own contract set it. Both answer 429. */
+        /** @description `anonymous_write_limit`: this anonymous visitor's source has made every write admitted from it this minute. Every record written counts, a record inside another's body included, and a new session does not start a new count. Nothing was written. A signed-in person is never answered this. */
+        AnonymousWriteLimit: {
+            headers: {
+                /** @description Seconds until this source may write again. */
+                "Retry-After"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description A declared conversational ceiling is reached: `CONVERSATION_TURN_LIMIT` (the per-role turn cap) or `CONVERSATION_TOKEN_LIMIT` (the per-role token ceiling — also what a fail-CLOSED metering fault answers for an anonymous party or under a `hard` cap). Governed limits, not infrastructure throttling: the code says which ceiling, and the actor's own contract set it. Both answer 429. An anonymous visitor's turn is also a write, held to `AnonymousWriteLimit`'s own code. */
         TooManyRequests: {
             headers: {
                 [name: string]: unknown;
@@ -6832,10 +7426,11 @@ export interface components {
          *     `X-Zarel-Confirmation-Token` header before `expires_at`.
          *
          *     The same status with `error.code` = `pending_person_decision`, and no
-         *     `confirmation`, is the answer to an API key: a key cannot consent to
-         *     its own write, so it is given no token, and a token it sends counts
-         *     for nothing. The write is held for a person, who decides it on
-         *     `POST /runtime/confirmations/{id}`; `error.pending_decision` says which.
+         *     `confirmation`, is the answer to a write that waits for another
+         *     person: an API key's (a key cannot consent to its own write), or one whose guard asks
+         *     others. It is given no token. The write is one approval request, which the people who
+         *     may decide it resolve on `PATCH /runtime/approval-requests/{id}`, and which its asker
+         *     reads there for what became of it; `error.pending_decision.id` is that request's id.
          *     A guard that names nobody who could decide it refuses a key's write
          *     instead, `403` with `error.code` = `no_decider`.
          *
@@ -6845,6 +7440,14 @@ export interface components {
          *     state, a role — changed in between, by another write, or a publication
          *     moved the contract's version. The write is not performed; proposing it
          *     again is judged anew against what holds now.
+         *
+         *     The same status with `error.code` = `approval_request_pending`, `error.field` = the
+         *     state field, and no `confirmation`, is a write of a state field that an approval request
+         *     already waits on (a `PATCH` of the record, or a second `POST /runtime/approval-requests`).
+         *     Nothing is written and no retry can write it until that request is decided, rejected or
+         *     expired. The answer to a `PATCH` names no request, which its reader may not know of; the
+         *     answer to a second `POST /runtime/approval-requests` names the request that blocks it, as it
+         *     always has, so its caller knows what to resolve or wait on.
          *
          *     The same status with `error.code` = `subject_erased`, `error.type` =
          *     `conflict` and no `confirmation`, is a write of a `personal` value for a
@@ -6890,7 +7493,7 @@ export interface components {
                         pending_decision?: {
                             /**
                              * Format: uuid
-                             * @description The challenge a person decides on `POST /runtime/confirmations/{id}`.
+                             * @description The approval request the write waits on (`/runtime/approval-requests/{id}`).
                              */
                             id: string;
                             prompt: string;
@@ -7359,6 +7962,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     deleteCredential: {
@@ -7454,6 +8058,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     listLlmCredentials: {
@@ -7507,6 +8112,342 @@ export interface operations {
             200: components["responses"]["OkEnvelope"];
             400: components["responses"]["UnsupportedLocaleError"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listChannelLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's links and the channels they may link. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ChannelLinks"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createChannelLinkCode: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelLinkCreateBody"];
+            };
+        };
+        responses: {
+            /** @description The code, answered once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ChannelLinkCode"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["AnonymousWriteLimit"];
+        };
+    };
+    deleteChannelLink: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The id of one of the caller's links. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unlinked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["AnonymousWriteLimit"];
+        };
+    };
+    runtimeChannelsAct: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelActionBody"];
+            };
+        };
+        responses: {
+            /** @description What a press decided, and what to say back. Sent again under its key, the same answer with `deduplicated`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ChannelApprovalDecisionResult"];
+                        deduplicated?: boolean;
+                    };
+                };
+            };
+            /** @description What a link came to. Sent again under its key, the same answer with `deduplicated`. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ChannelActionResult"];
+                        deduplicated?: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description What the request a press would decide would do is no longer declared (`error.code` = `not_declared`), or a check or limit of its record refuses the decided status (`error.code` = `refused_by_check`); nothing is decided. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     listMcpConnections: {
@@ -7776,6 +8717,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["AnonymousWriteLimit"];
             /** @description The third party's authorization server could not be used (`MCP_AUTHORIZATION_SERVER_REFUSED`). */
             502: {
                 headers: {
@@ -7876,6 +8818,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     finishMcpConnection: {
@@ -8000,6 +8943,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["AnonymousWriteLimit"];
             /** @description The third party's authorization server refused the code (`MCP_AUTHORIZATION_SERVER_REFUSED`). */
             502: {
                 headers: {
@@ -8253,7 +9197,7 @@ export interface operations {
     listRuntimeRecords: {
         parameters: {
             query?: {
-                /** @description Page size, capped at 200. `0` is an empty page, not an error. */
+                /** @description Page size, 50 when absent, capped at 200. `0` is an empty page, not an error. */
                 limit?: number;
                 offset?: number;
                 /**
@@ -8266,8 +9210,13 @@ export interface operations {
                  *     `op` is one of `eq`, `neq`, `contains`, `startsWith`, `endsWith`, `gt`, `gte`, `lt`,
                  *     `lte`, `between`, `in`, `not_in`, `before`, `after`, `is_empty`, `is_not_empty`; an
                  *     unknown one is a 400 `invalid_filter_operator`. Operator-versus-field-type validation
-                 *     is NOT applied server-side. A filter on a field the contract declares `personal` is a
-                 *     400 `validation_error` naming it: its value is sealed, and never read by the database.
+                 *     is NOT applied server-side, except for a sealed value — a field the contract declares
+                 *     `personal`, and a person's `name` — which answers `eq`, `in`, `is_empty` and
+                 *     `is_not_empty`, and, when it holds text, `contains`, `startsWith` and `endsWith`
+                 *     (case and accents folded); any other operator is a 400 `sealed_operator_refused`
+                 *     naming the field. A search over a sealed value looks at 10,000 records at most,
+                 *     counted after the caller's reach and every other filter: past it the list is a 400
+                 *     `search_too_wide`, never cut short — add another filter.
                  *     A filter names a declared field, a member of one that holds an object (`price.amount`),
                  *     or a field computed when read that the database can compute for every row; anything
                  *     else is a 400 naming it — `unknown_field` for a name the entity does not declare (`id`
@@ -8284,8 +9233,9 @@ export interface operations {
                 };
                 /**
                  * @description JSON-encoded `[{field, dir}]`, e.g. `sort=[{"field":"created_at","dir":"desc"}]`.
-                 *     `dir` is `asc` or `desc`; an unknown direction is a 400 `invalid_sort_dir`, a field the
-                 *     contract declares `personal` a 400 `validation_error`, an undeclared field (a path
+                 *     `dir` is `asc` or `desc`; an unknown direction is a 400 `invalid_sort_dir`, a sealed value
+                 *     (a `personal` field, a person's `name`) is ordered by its text folded, its number or its
+                 *     time, and counts toward the 10,000 of a search; an undeclared field (a path
                  *     included) a 400 `unknown_field`, and a computed field the database cannot compare a 400
                  *     `field_not_queryable`. `created_at` and `updated_at` are the row's own columns.
                  *     Absent (or `[]`), the list is ordered by the entity's declared `default_sort`, and by
@@ -8403,6 +9353,7 @@ export interface operations {
             400: components["responses"]["ActionRequired"];
             409: components["responses"]["ConfirmationRequired"];
             422: components["responses"]["GovernanceUnprocessable"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     getRuntimeRecordAvailability: {
@@ -8590,6 +9541,7 @@ export interface operations {
             409: components["responses"]["ConfirmationRequired"];
             412: components["responses"]["RecordVersionMismatch"];
             422: components["responses"]["GovernanceUnprocessable"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     patchRuntimeRecord: {
@@ -8703,6 +9655,7 @@ export interface operations {
             409: components["responses"]["ConfirmationRequired"];
             412: components["responses"]["RecordVersionMismatch"];
             422: components["responses"]["GovernanceUnprocessable"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     listRuntimeRecordsCounters: {
@@ -9022,6 +9975,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["AnonymousWriteLimit"];
             /** @description The contract could not be READ at all — the transition gate faulted — so the approver set for this transition is underivable, and the request is REFUSED rather than created: the server does not fall back to the body's own `required_roles`, which would fail open. A server fault, and retrying it is right. */
             500: {
                 headers: {
@@ -9031,6 +9985,57 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+        };
+    };
+    countPendingApprovalRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The count. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: {
+                            count: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listScheduleActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The schedules and their activity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: {
+                            schedules: components["schemas"]["ScheduleActivity"][];
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     getApprovalRequest: {
@@ -9178,7 +10183,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The caller may not take this decision. `error.code` = `not_authorized` when they hold none of the request's `required_roles`. `error.code` = `self_approval_refused` when they hold one and are the principal who ORIGINATED the request: the originator may reject their own request (withdraw it), never approve it. The originator is the human whose write raised the request, carried through any flow that raised it on their behalf; a channel party bound to a user is that user. */
+            /** @description The caller may not take this decision. `error.code` = `not_authorized` when they hold none of the request's `required_roles`, or when the token is a channel party's: a channel party decides only through its channel's structured action, never here. `error.code` = `self_approval_refused` when they hold one and are the principal who ORIGINATED the request: the originator may reject their own request (withdraw it), never approve it. The originator is the human whose write raised the request, carried through any flow that raised it on their behalf; a channel party bound to a user is that user. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9206,6 +10211,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     listApprovalNotices: {
@@ -9259,6 +10265,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     dispatchAction: {
@@ -9376,7 +10383,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Bad request (validation_error / unique_violation / record_id_required / invalid_action_type / action_required / reason_required / idempotency_key_invalid / invalid_body). `unique_violation` is a value a `unique` field already holds, with `field` naming it. */
+            /** @description Bad request (validation_error / unique_violation / record_id_required / invalid_action_type / action_required / reason_required / idempotency_key_invalid / invalid_body). `unique_violation` is a value a `unique` field already holds, with `field` naming it. A `list` action refused by name answers as `GET` of the records does, by `search_too_wide`, `sealed_operator_refused`, `unknown_field` or `field_not_queryable`. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9405,6 +10412,7 @@ export interface operations {
             };
             409: components["responses"]["ConfirmationRequired"];
             422: components["responses"]["GovernanceUnprocessable"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     listFlowInstances: {
@@ -9668,6 +10676,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     listEventSubscriptions: {
@@ -9766,6 +10775,7 @@ export interface operations {
             200: components["responses"]["OkEnvelope"];
             201: components["responses"]["OkEnvelope"];
             400: components["responses"]["BadRequest"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     getEventSubscription: {
@@ -9863,6 +10873,7 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["OkEnvelope"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     patchEventSubscription: {
@@ -9950,6 +10961,7 @@ export interface operations {
         responses: {
             200: components["responses"]["OkEnvelope"];
             400: components["responses"]["BadRequest"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     listEventDeliveries: {
@@ -10110,6 +11122,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     getConversationSession: {
@@ -10207,6 +11220,7 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["OkEnvelope"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     listConversationTurns: {
@@ -10408,6 +11422,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     getEntityRecomputeState: {
@@ -10571,7 +11586,7 @@ export interface operations {
         responses: {
             200: components["responses"]["OkEnvelope"];
             400: components["responses"]["BadRequest"];
-            /** @description Missing the system action — `error.code='verify_channel_binding_required'` */
+            /** @description The caller holds no `verify` on `channels/bindings` — `error.code='grant_required'` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10580,6 +11595,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     listRoleAssignments: {
@@ -10724,6 +11740,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     deleteRoleAssignment: {
@@ -10832,6 +11849,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     updateRoleAssignment: {
@@ -10962,6 +11980,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     runtimeConversationSend: {
@@ -11248,13 +12267,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The challenges, oldest first. */
+            /** @description The confirmations, oldest first. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DirectChallengeList"];
+                    "application/json": components["schemas"]["ClientConfirmationList"];
                 };
             };
             403: components["responses"]["Forbidden"];
@@ -11340,7 +12359,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DirectChallengeDecisionBody"];
+                "application/json": components["schemas"]["ClientConfirmationDecisionBody"];
             };
         };
         responses: {
@@ -11350,13 +12369,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DirectChallengeDecision"];
+                    "application/json": components["schemas"]["ClientConfirmationDecision"];
                 };
             };
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     runtimeChannelsMint: {
@@ -11384,7 +12404,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             /**
              * @description `MINT_CLAIM_REJECTED` — the body carried a role/privilege claim, or
-             *     any key other than `party_ref`. Refused before the mint.
+             *     any key other than `party_ref` and `source_ref`. Refused before the mint.
              */
             422: {
                 headers: {
@@ -11525,7 +12545,11 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description A live lease — a claim is mid-delivery. The caller must not deliver. */
+            /**
+             * @description A live lease — a claim is mid-delivery. The caller must not deliver.
+             *     Or the close of an approver's notice whose message is still being
+             *     sent: it waits for that send to settle, and is announced again then.
+             */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11537,6 +12561,13 @@ export interface operations {
             /**
              * @description The turn's session had its key destroyed by a subject's erasure: there
              *     is no text left to send, and the caller must not retry the delivery.
+             *     `NOTICE_WITHDRAWN`: an approver's notice asks about a request its
+             *     recipient can no longer decide (it closed, or the party may no longer
+             *     read it); the directive is settled `expired` and nothing is sent.
+             *     `NOTICE_NOTHING_TO_EDIT`: the close of an approver's notice whose
+             *     message left with no message id the provider gave (never accepted,
+             *     or lost): a close only edits the message it closes, so it is settled
+             *     `expired` and nothing is sent.
              */
             410: {
                 headers: {
@@ -12531,7 +13562,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description directives_not_found — the caller does not hold `view_channel_directives` (opaque) */
+            /** @description directives_not_found — the caller does not hold `read` on `channels/directives` (opaque) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12570,7 +13601,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description payment_issues_not_found — the caller does not hold `view_payment_issues` (opaque) */
+            /** @description payment_issues_not_found — the caller does not hold `read` on `payments/issues` (opaque) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12656,16 +13687,21 @@ export interface operations {
                         user_name: string;
                         user_roles: string[];
                         admin_sections: string[];
-                        system_actions: string[];
                         /**
-                         * @description Bounds carried by the actor's
-                         *     matched CONDITIONED system grants (e.g. the
-                         *     provider allow-lists on `manage_credentials`). Present
-                         *     only when at least one matched grant is bounded.
+                         * @description Each verb the actor holds on a runtime resource, or on one item of a collection
+                         *     (`flows/instances/<flow>`), as its grant names it.
                          */
-                        system_action_bounds?: {
-                            [key: string]: Record<string, never>;
-                        };
+                        runtime_grants: {
+                            /** @description The on-path the grant names. */
+                            resource: string;
+                            verb: string;
+                            /**
+                             * @description The providers the grant confines the verb to (`update` on
+                             *     `credentials/llm_service` or `credentials/embedding_service`). Absent when it
+                             *     holds for every provider.
+                             */
+                            providers?: string[];
+                        }[];
                         entity_permissions: {
                             entity: string;
                             actions: string[];
@@ -12909,6 +13945,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     getAnonymousSession: {
@@ -13060,6 +14097,7 @@ export interface operations {
         responses: {
             200: components["responses"]["OkEnvelope"];
             400: components["responses"]["BadRequest"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     streamEvents: {
@@ -13229,6 +14267,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     getTraceBundle: {
@@ -13377,7 +14416,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description coverage_not_found — the caller does not hold `read_coverage` (opaque) */
+            /** @description coverage_not_found — the caller does not hold `read` on `audit/coverage` (opaque) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -13481,7 +14520,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             /**
-             * @description `issue_credential_codes_required` — the caller does not hold the action;
+             * @description `grant_required` — the caller does not hold `create` on `identity/codes`;
              *     `cannot_issue_for_self` — the record is the caller's own;
              *     `issuer_issues_no_credential` — the caller is the platform's birth principal,
              *     which sets a tenant up and issues no credential in it.
@@ -13519,6 +14558,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     eraseSubject: {
@@ -13621,7 +14661,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description `erase_subject_required` — the caller does not hold the action. */
+            /** @description `grant_required` — the caller does not hold `erase` on the subject's entity. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13654,6 +14694,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["AnonymousWriteLimit"];
             /** @description `erasure_unavailable` — the erasure could not start, and no key was destroyed. Try again. */
             503: {
                 headers: {
@@ -13706,7 +14747,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description unknown_log (unsupported `{log}`) / checkpoints_not_found (the caller does not hold `read_checkpoints`; opaque) */
+            /** @description unknown_log (unsupported `{log}`) / checkpoints_not_found (the caller does not hold `read` on `audit/checkpoints`; opaque) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -13762,6 +14803,268 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    listRefusals: {
+        parameters: {
+            query?: {
+                /** @description Inclusive lower bound; 30 days before `to` when absent. */
+                from?: string;
+                /** @description Inclusive upper bound; now when absent. The window is 90 days at most. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The refusals of the window. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["RefusalList"];
+                    };
+                };
+            };
+            /** @description invalid_query (malformed bound) / invalid_range (`from > to`, or more than 90 days) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listRefusedWriteCases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The marks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: {
+                            cases: components["schemas"]["RefusedWriteCase"][];
+                        };
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    markRefusedWrite: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A verdict of the refused write. Any verdict of the same action names the same case. */
+                verdict_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefusedWriteCaseBody"];
+            };
+        };
+        responses: {
+            /** @description The mark. Its `verdict_id` is the verdict that stands for the action. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["RefusedWriteCase"];
+                        /** @enum {boolean} */
+                        deduplicated?: true;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description refusal_not_markable — it is no refused write whose proposed values are kept. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: components["responses"]["AnonymousWriteLimit"];
+        };
+    };
+    unmarkRefusedWrite: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description The write's idempotency key, 64 lowercase hex characters the caller
+                 *     mints (`@zarel-ai/sdk` mints one per request and keeps it for every
+                 *     attempt). A write sent again under one key by one actor, on one
+                 *     operation and record, is carried out once: the second writes nothing
+                 *     and answers `200` with `deduplicated: true` and the record as it now
+                 *     stands (`{ id }` for a delete, or for a row the caller may not read).
+                 *     The operation is the action dispatched, the record surface's
+                 *     `create`, `update` or `delete` on its entity, or a role assignment's
+                 *     grant, update or revoke, whose record is the assignment its path, or a
+                 *     grant's body, names, and whose answer is the assignment as it now
+                 *     stands, or an event subscription's create, patch or deactivate, whose
+                 *     answer is the subscription as it now stands, or a credential's set or
+                 *     delete on its kind, whose record is the name its path carries: a set
+                 *     answers the credential as it now stands, masked (`data: null` once it
+                 *     is gone, and to a caller who may no longer manage credentials), and a
+                 *     delete the `204` its first answer was, or an approval request's
+                 *     raise or decision, whose record is the request the path names (a raise
+                 *     names none) and whose answer is the request as it now stands, or the
+                 *     `409` a decision closed it `expired` or `superseded` with, and the `404`
+                 *     of a request the caller may not read once it cannot, or a flow
+                 *     callback's resolution, whose record is the callback the path names and
+                 *     whose answer is the callback it settled, or the `404` of a run the
+                 *     caller may no longer see, or a channel binding's verification, whose
+                 *     record is the binding the path names and whose answer is the binding
+                 *     as it now stands (`{ id }` for a caller who may not read it), or a data
+                 *     subject's erasure, whose record is the subject its path names and whose
+                 *     answer is the first `200`, or a person's MCP connection finished or
+                 *     revoked, whose record is the namespace its path names and whose answer
+                 *     is the connection the key made (`data: null` once it was revoked or
+                 *     replaced) or the `204` of the revoke, or `409
+                 *     idempotent_write_in_progress` while the first finish is still
+                 *     exchanging its code, or a conversation session's
+                 *     create, which names no record and whose answer is the session the key
+                 *     made as it now stands, or a decision on a write an external agent is
+                 *     waiting on, whose record is the challenge its path names and whose
+                 *     answer is the first decision's outcome, or `409
+                 *     idempotent_write_in_progress` while the write it confirmed is still
+                 *     being carried out. A credential code's issue, whose record is the
+                 *     person its path names, and a person's MCP connection start, whose
+                 *     record is the namespace its path names, answer a secret kept only as a
+                 *     digest, so a replay of either answers `409
+                 *     idempotent_write_answer_not_repeatable` and writes nothing; the next
+                 *     step is a new request under a new key, which voids the earlier
+                 *     secret. An entity's recompute, whose record is the entity its path
+                 *     names, is carried out as a job, and its answer is `202`,
+                 *     `deduplicated: true`, with the job its key made as it now stands. A
+                 *     conversation session's clear declares the
+                 *     header too, and needs no ledger: every attempt answers the same `200`,
+                 *     and a session cleared already is written to no more. So does a
+                 *     state-machine instance's and a trace's replay, which write nothing:
+                 *     each attempt is answered on the state as it then stands, and its key
+                 *     is read for its shape only. So does a synced entity's event, which its
+                 *     own `(source, id)` dedupes: an attempt sent again by a caller still
+                 *     admitted writes nothing and is answered the outcome the log holds. The
+                 *     ledger holds the key
+                 *     and never the body, so a key sent again with another body is still
+                 *     that first write. A failed write holds no key, so it can be sent again
+                 *     under it. A key is held for an identified caller (a named principal,
+                 *     or a party by its channel and pseudonym). On a dispatch of `read` or
+                 *     `list`, which write nothing, and of an `update` or `delete` that names
+                 *     no record, which is refused, a well-formed key does nothing. A
+                 *     malformed one is refused `400 idempotency_key_invalid` before anything
+                 *     else is judged. Declaring this header is what tells a client it may
+                 *     send the operation again after a `5xx` or a lost answer.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description A verdict of the refused write. Any verdict of the same action names the same case. */
+                verdict_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The mark is gone; or, to a replay of its key, was already taken back by it. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     getMcpClientMetadata: {
@@ -13924,7 +15227,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
-            /** @description The caller does not hold the `import_tenant_data` system action (`error.code` = `import_tenant_data_required`), or is the platform's birth principal and the import is not a `restore` of the one data document its token attests (`error.code` = `birth_data_not_attested`). Nothing was read or written. */
+            /** @description The caller does not hold a grant of `import_tenant_data` on `system` (`error.code` = `grant_required`), or is the platform's birth principal and the import is not a `restore` of the one data document its token attests (`error.code` = `birth_data_not_attested`). Nothing was read or written. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13942,6 +15245,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     bulkImportRuntimeRecords: {
@@ -14039,7 +15343,9 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["AnonymousWriteLimit"];
         };
     };
     listReceipts: {

@@ -18,6 +18,20 @@ import type {
 export type ChannelDirectiveRecord = components['schemas']['ChannelDirectiveRecord'];
 /** A directive an adapter may claim now, as the claimable read lists it: metadata only. */
 export type ChannelClaimableDirective = components['schemas']['ChannelClaimableDirective'];
+/**
+ * A channel party's structured action: `link` spends a link code; `approval_decision` is a press of one of the two
+ * actions an approver's notice offered, carrying the token its button carried.
+ */
+export type ChannelPartyAction = components['schemas']['ChannelLinkAction'] | components['schemas']['ChannelApprovalDecisionAction'];
+
+/** What a party's action came to: a link made, or what a press decided and the sentence to say back to the person. */
+export type ChannelPartyActionResult = components['schemas']['ChannelActionResult'] | components['schemas']['ChannelApprovalDecisionResult'];
+
+/** What an action of `kind` comes to. */
+export type ChannelPartyActionResultOf<A extends ChannelPartyAction> = A extends { readonly kind: 'approval_decision' }
+    ? components['schemas']['ChannelApprovalDecisionResult']
+    : components['schemas']['ChannelActionResult'];
+
 /** A directive's lifecycle status — the published `ChannelDirectiveStatus`. */
 export type ChannelDirectiveStatus = components['schemas']['ChannelDirectiveStatus'];
 
@@ -27,10 +41,25 @@ export type ChannelDirectiveStatus = components['schemas']['ChannelDirectiveStat
  * `channel`-class credential as its runtime token; these are the ONLY routes that
  * accept it (asymmetric acceptance). This is the closed SDK duplex surface
  * a channel gateway uses. `listDirectives` is the exception: an operator's read of the outbox,
- * answered to a tenant token holding `view_channel_directives`, never to a channel credential.
+ * answered to a tenant token holding `read` on `channels/directives`, never to a channel credential.
  */
 export class ChannelsResource {
     constructor(private readonly client: FetchClient) {}
+
+    /**
+     * A channel party's structured action, posted by the channels edge under the PARTY token it minted (not the channel
+     * credential): `link` spends a link code the party sent, binding the party to the person who asked for the code;
+     * `approval_decision` decides the approval request a notice's pressed action names, as the person the party is
+     * linked to, and answers the sentence to say back. A press refused throws, its error's `code` the reason and its
+     * `message` the sentence to say back. `idempotencyKey` is the channels edge's, derived from the provider's id of the
+     * message or the press, so a redelivery links or decides once.
+     */
+    async act<A extends ChannelPartyAction>(action: A, options: { readonly idempotencyKey: string }): Promise<ChannelPartyActionResultOf<A>> {
+        return await this.client.post<ChannelPartyActionResultOf<A>>('/runtime/channels/actions', action, {
+            operationId: 'runtimeChannelsAct',
+            headers: { 'Idempotency-Key': options.idempotencyKey },
+        });
+    }
 
     /** Mint a short-TTL anonymous party token bound to (credential channel, party_ref). */
     async mint(request: MintPartyTokenRequest): Promise<PartyToken> {

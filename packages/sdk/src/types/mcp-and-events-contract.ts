@@ -87,7 +87,7 @@ export type SystemEventRule = SystemEventRulePayload;
  * The POST and PUT body — a rule is written WHOLE by both.
  *
  * `PUT` is a TOTAL write: the server clears every trigger key the new rule does not carry, so
- * an omitted `condition` is CLEARED and read-modify-PUT must send back everything it
+ * an omitted `when` is CLEARED and read-modify-PUT must send back everything it
  * means to keep. This is the one granular collection where `replace` is not a merge.
  */
 export type EventRuleWrite = EventRuleWritePayload;
